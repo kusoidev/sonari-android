@@ -158,12 +158,9 @@ fun SelectionSongMenu(
           onClick = {
             showRemoveDownloadDialog = false
             songSelection.forEach { song ->
-              DownloadService.sendRemoveDownload(
-                context,
-                ExoDownloadService::class.java,
-                song.song.id,
-                false,
-              )
+              // Remove it here, on the manager this app holds: an ask left to the download service
+              // can be lost, and the song then came back into the library.
+              downloadUtil.removeDownload(song.song.id)
               // Clear the flags here as well as in the download service, so a deleted song leaves
               // the Downloaded and "All" lists even if the service reports back late.
               database.query { updateDownloadedInfo(song.song.id, false, null) }
@@ -592,12 +589,7 @@ fun SelectionMediaMetadataMenu(
           onClick = {
             showRemoveDownloadDialog = false
             songSelection.forEach { song ->
-              DownloadService.sendRemoveDownload(
-                context,
-                ExoDownloadService::class.java,
-                song.id,
-                false,
-              )
+              downloadUtil.removeDownload(song.id)
               database.query { updateDownloadedInfo(song.id, false, null) }
             }
           },

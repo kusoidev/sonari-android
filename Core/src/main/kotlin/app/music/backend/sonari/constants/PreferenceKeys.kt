@@ -160,6 +160,14 @@ val AudioOffload = booleanPreferencesKey("enableOffload")
 
 val SpatialAudioKey = booleanPreferencesKey("spatialAudio")
 
+/**
+ * The "slowed + reverb" / "sped up" treatment of each song, one line per edited song.
+ *
+ * It is stored per song on purpose: slowing one track down leaves every other track as it was
+ * recorded, and the treated song sounds the same the next time it plays.
+ */
+val PlaybackEffectsKey = stringPreferencesKey("playbackEffects")
+
 val AudioLoudnessPresetKey = stringPreferencesKey("audioLoudnessPreset")
 
 enum class AudioLoudnessPreset(val gainOffsetMb: Int) {
@@ -529,6 +537,12 @@ val OpenRouterModelKey = stringPreferencesKey("openRouterModel")
 val TranslateModeKey = stringPreferencesKey("translateMode")
 val TranslateLanguageKey = stringPreferencesKey("translateLanguage")
 val AutoTranslateKey = booleanPreferencesKey("autoTranslate")
+
+/**
+ * The translations already asked for, one line per translated lyrics text, kept on the phone so the
+ * same words are never sent to the AI (or to Google) twice.
+ */
+val TranslationCacheKey = stringPreferencesKey("translationCache")
 val AiRecommendationsKey = booleanPreferencesKey("aiRecommendations")
 val LastAiRecommendationUpdateDayKey = longPreferencesKey("lastAiRecommendationUpdateDay")
 val CreateFromTasteDailyKey = booleanPreferencesKey("createFromTasteDaily")

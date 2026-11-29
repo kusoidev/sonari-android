@@ -61,6 +61,7 @@ fun SettingsScreen(
   val appearanceText = stringResource(R.string.appearance)
   val playerText = stringResource(R.string.player_and_audio)
   val contentText = stringResource(R.string.content)
+  val aiText = stringResource(R.string.ai_lyrics_translation)
   val privacyText = stringResource(R.string.privacy)
   val storageText = stringResource(R.string.storage)
   val backupText = stringResource(R.string.backup_restore)
@@ -68,6 +69,7 @@ fun SettingsScreen(
   val appearanceDesc = stringResource(R.string.setting_desc_appearance)
   val playerDesc = stringResource(R.string.setting_desc_player)
   val contentDesc = stringResource(R.string.setting_desc_content)
+  val aiDesc = stringResource(R.string.setting_desc_ai)
   val privacyDesc = stringResource(R.string.setting_desc_privacy)
   val storageDesc = stringResource(R.string.setting_desc_storage)
   val backupDesc = stringResource(R.string.setting_desc_backup)
@@ -171,6 +173,20 @@ fun SettingsScreen(
             title = { Text(contentText) },
             description = { Text(contentDesc) },
             onClick = { navController.navigate("settings/content") }
+          )
+        )
+      }
+
+      // Where the key for the lyrics translation is put: it is an outside service doing the work,
+      // so the page it is set on has to be findable from here, not only through the search box.
+      if (aiText.lowercase().contains(searchLower) || aiDesc.lowercase().contains(searchLower)) {
+        add(
+          Material3SettingsItem(
+            isHighlighted = (highlightKey == aiText),
+            icon = painterResource(R.drawable.translate),
+            title = { Text(aiText) },
+            description = { Text(aiDesc) },
+            onClick = { navController.navigate("settings/ai") }
           )
         )
       }

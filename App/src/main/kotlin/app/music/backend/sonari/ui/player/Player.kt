@@ -208,7 +208,6 @@ import app.music.backend.sonari.constants.SquigglySliderKey
 import app.music.backend.sonari.constants.WavyPlayPauseKey
 import app.music.backend.sonari.constants.SwipeLyricsKey
 import app.music.backend.sonari.constants.ThumbnailCornerRadius
-import app.music.backend.sonari.constants.ThumbnailCornerRadiusKey
 import app.music.backend.sonari.constants.UseNewPlayerDesignKey
 import app.music.backend.sonari.db.entities.LyricsEntity
 import app.music.backend.sonari.sonari.getConnectedBluetoothDeviceName
@@ -942,7 +941,6 @@ fun BottomSheetPlayer(
   // One cover, two places: the artwork here and the queue header's slot both measure themselves
   // into this, and the copy drawn on top of the sheet carries it from one to the other.
   val artworkFlight = remember { ArtworkFlight() }
-  val artworkCornerRadius by rememberPreference(ThumbnailCornerRadiusKey, defaultValue = 3f)
   // The one image the artwork, the cover in flight and the queue's own slot all draw. The player
   // asks for the large variant, so the other two must ask for the same one: two URLs would be two
   // bitmaps, and a swap between them is exactly what shows up as a flicker. Nothing is carried when
@@ -1432,6 +1430,10 @@ fun BottomSheetPlayer(
                           )
                         }
                       )
+                      // The cover is this small one while the lyrics are up, so the travelling
+                      // copy has to start from here: reporting only the big cover would leave the
+                      // flight aiming from where the cover used to be.
+                      .reportArtworkSlot(artworkFlight, ThumbnailCornerRadius)
                       .clickable(
                         enabled = isFullScreen && enableLyricsThumbnailPlayPause
                       ) {
@@ -3045,7 +3047,8 @@ fun BottomSheetPlayer(
                         rememberSharedContentState("player-artwork"),
                         animatedVisibilityScope = lyricsVisibilityScope,
                       )
-                    }.reportArtworkSlot(artworkFlight, artworkCornerRadius.dp)
+                    },
+                  artworkFlight = artworkFlight
                 )
               }
             }
@@ -3131,7 +3134,8 @@ fun BottomSheetPlayer(
                         rememberSharedContentState("player-artwork"),
                         animatedVisibilityScope = lyricsVisibilityScope,
                       )
-                    }.reportArtworkSlot(artworkFlight, artworkCornerRadius.dp)
+                    },
+                  artworkFlight = artworkFlight
                 )
               }
             }

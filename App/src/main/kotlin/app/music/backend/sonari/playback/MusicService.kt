@@ -126,6 +126,7 @@ import app.music.backend.sonari.constants.ShuffleModeKey
 import app.music.backend.sonari.constants.ShufflePlaylistFirstKey
 import app.music.backend.sonari.constants.SimilarContent
 import app.music.backend.sonari.constants.SkipSilenceInstantKey
+import app.music.backend.sonari.constants.PlaybackEffectsKey
 import app.music.backend.sonari.constants.SkipSilenceKey
 import app.music.backend.sonari.constants.SpatialAudioKey
 import app.music.backend.sonari.db.MusicDatabase
@@ -140,6 +141,7 @@ import app.music.backend.sonari.di.PlayerCache
 import app.music.backend.sonari.sonari.updater.downloadmanager.SonariNotificationProvider
 import app.music.backend.sonari.dsp.audio.AutomixDuckAudioProcessor
 import app.music.backend.sonari.dsp.audio.CustomEqualizerAudioProcessor
+import app.music.backend.sonari.dsp.audio.ReverbAudioProcessor
 import app.music.backend.sonari.dsp.audio.StereoWidenerAudioProcessor
 import app.music.backend.sonari.dsp.controller.DspController
 import app.music.backend.sonari.dsp.data.EQProfileRepository
@@ -325,6 +327,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   )
 
   private var prebuffered: PrebufferedTransition? = null
+
   private val analysisDataSourceFactory by lazy { createDataSourceFactory() }
   private val beatAnalysisJobs =
     java.util.Collections.synchronizedMap(mutableMapOf<String, BeatAnalysisHandle>())
@@ -543,6 +546,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private val playerSilenceProcessors = HashMap<Player, SilenceDetectorAudioProcessor>()
   private val playerDuckProcessors = HashMap<Player, AutomixDuckAudioProcessor>()
   private val playerStereoWideners = HashMap<Player, StereoWidenerAudioProcessor>()
+  private val playerReverbProcessors = HashMap<Player, ReverbAudioProcessor>()
   private val playerEqProcessors = HashMap<Player, CustomEqualizerAudioProcessor>()
   private val cutoffGuard = PlaybackCutoffGuard()
 
@@ -1110,6 +1114,37 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         playerStereoWideners.values.forEach { it.width = width }
       }
 
+    // The treatment belongs to the song it was set on, never to the app: every time the song changes,
+    // that song's stored speed and reverb are put on the players, so slowing one track down leaves
+    // every other track alone and an edited song comes back the way it was left.
+    combine(
+        dataStore.data.map { it[PlaybackEffectsKey] ?: "" }.distinctUntilChanged(),
+        currentMediaMetadata.distinctUntilChangedBy { it?.id },
+      ) { raw, mediaMetadata ->
+        mediaMetadata?.id?.let { PlaybackEffect.all(raw)[it] } ?: PlaybackEffect.Default
+      }
+      .distinctUntilChanged()
+      .collectLatest(scope) { effect ->
+        playerReverbProcessors.values.forEach { processor ->
+          processor.mix = effect.reverbMix
+          processor.roomSize = effect.reverbRoom
+          processor.damping = effect.reverbDamping
+        }
+
+        // An episode plays at its own podcast speed; the music speed comes back when it ends.
+        if (!isCurrentEpisode) {
+          val parameters = PlaybackParameters(effect.speed, effect.pitch)
+          listOfNotNull(player, secondaryPlayer, prebuffered?.player, fadingPlayer).forEach { target ->
+            if (
+              target.playbackParameters.speed != parameters.speed ||
+                target.playbackParameters.pitch != parameters.pitch
+            ) {
+              target.playbackParameters = parameters
+            }
+          }
+        }
+      }
+
     dataStore.data
       .map {
         ((try {
@@ -1629,6 +1664,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   private fun createExoPlayer(): ExoPlayer {
+    // The treatment is the song's own, so a player built ahead of a track starts on that track's
+    // speed and reverb instead of at 1x and dry.
+    val effect =
+      runBlocking { PlaybackEffectStore.effectOf(this@MusicService, currentMediaMetadata.value?.id) }
+
     val eqProcessor = CustomEqualizerAudioProcessor()
     dspController.addAudioProcessor(eqProcessor)
 
@@ -1637,6 +1677,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     val silenceProcessor = SilenceDetectorAudioProcessor { handleLongSilenceDetected() }
 
     val stereoWidener = StereoWidenerAudioProcessor()
+
+    val reverbProcessor =
+      ReverbAudioProcessor().apply {
+        mix = effect.reverbMix
+        roomSize = effect.reverbRoom
+        damping = effect.reverbDamping
+      }
 
     runBlocking {
       val skipSilence = dataStore.get(SkipSilenceKey, false)
@@ -1649,7 +1696,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       ExoPlayer.Builder(this)
         .setMediaSourceFactory(createMediaSourceFactory())
         .setRenderersFactory(
-          createRenderersFactory(eqProcessor, silenceProcessor, duckProcessor, stereoWidener)
+          createRenderersFactory(
+            eqProcessor,
+            silenceProcessor,
+            duckProcessor,
+            stereoWidener,
+            reverbProcessor,
+          )
         )
         .setLoadControl(
           DefaultLoadControl.Builder()
@@ -1679,6 +1732,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     playerSilenceProcessors[player] = silenceProcessor
     playerDuckProcessors[player] = duckProcessor
     playerStereoWideners[player] = stereoWidener
+    playerReverbProcessors[player] = reverbProcessor
     playerEqProcessors[player] = eqProcessor
 
     player.apply {
@@ -1687,6 +1741,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         val crossfade = dataStore.get(CrossfadeEnabledKey, false)
         setOffloadEnabled(if (crossfade) false else offload)
         skipSilenceEnabled = dataStore.get(SkipSilenceKey, false)
+        // A player built ahead of a track plays at that track's speed, so a crossfade or a
+        // pre-buffered track is not at 1x in the middle of a slowed-down one.
+        if (effect.speed != 1f || effect.pitch != 1f) {
+          playbackParameters = PlaybackParameters(effect.speed, effect.pitch)
+        }
       }
       addAnalyticsListener(PlaybackStatsListener(false, this@MusicService))
     }
@@ -4557,6 +4616,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     silenceProcessor: SilenceDetectorAudioProcessor,
     duckProcessor: AutomixDuckAudioProcessor,
     stereoWidener: StereoWidenerAudioProcessor,
+    reverbProcessor: ReverbAudioProcessor,
   ) =
     object : DefaultRenderersFactory(this) {
       override fun buildAudioSink(
@@ -4574,6 +4634,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                 duckProcessor,
                 silenceProcessor,
                 stereoWidener,
+                reverbProcessor,
               ),
               SilenceSkippingAudioProcessor(2_000_000, 20_000, 256),
               SonicAudioProcessor(),
@@ -4798,6 +4859,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     player.removeListener(sleepTimer)
     playerSilenceProcessors.remove(player)
     playerStereoWideners.remove(player)
+    playerReverbProcessors.remove(player)
     playerEqProcessors.remove(player)?.let { dspController.removeAudioProcessor(it) }
 
     player.release()
@@ -5476,6 +5538,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     playerDuckProcessors.remove(pb.player)
     playerSilenceProcessors.remove(pb.player)
     playerStereoWideners.remove(pb.player)
+    playerReverbProcessors.remove(pb.player)
     playerEqProcessors.remove(pb.player)?.let { dspController.removeAudioProcessor(it) }
     try {
       pb.player.removeListener(secondaryPlayerListener)
@@ -5829,6 +5892,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     }
     fadingPlayer?.let { playerDuckProcessors.remove(it) }
     fadingPlayer?.let { playerStereoWideners.remove(it) }
+    fadingPlayer?.let { playerReverbProcessors.remove(it) }
     fadingPlayer?.let { playerEqProcessors.remove(it)?.let { eq -> dspController.removeAudioProcessor(eq) } }
     fadingPlayer?.stop()
     fadingPlayer?.clearMediaItems()

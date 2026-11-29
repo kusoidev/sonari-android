@@ -85,6 +85,7 @@ import app.music.backend.sonari.LocalDownloadUtil
 import app.music.backend.sonari.LocalListenTogetherManager
 import app.music.backend.sonari.LocalPlayerConnection
 import app.music.backend.sonari.R
+import app.music.backend.sonari.ui.player.PlaybackEffectsDialog
 import app.music.backend.sonari.constants.EnableExportAsMp3Key
 import app.music.backend.sonari.constants.ExportDirectoryUriKey
 import app.music.backend.sonari.constants.ExportedSongIdsKey
@@ -524,6 +525,7 @@ fun PlayerMenu(
   }
 
   var showPitchTempoDialog by rememberSaveable { mutableStateOf(false) }
+  var showPlaybackEffectsDialog by rememberSaveable { mutableStateOf(false) }
 
   if (showSpeedDialog) {
     SpeedDialog(
@@ -534,6 +536,12 @@ fun PlayerMenu(
   if (showPitchTempoDialog) {
     TempoPitchDialog(
       onDismiss = { showPitchTempoDialog = false },
+    )
+  }
+
+  if (showPlaybackEffectsDialog) {
+    PlaybackEffectsDialog(
+      onDismiss = { showPlaybackEffectsDialog = false },
     )
   }
 
@@ -1032,6 +1040,20 @@ fun PlayerMenu(
                     navController.navigate("equalizer")
                     onDismiss()
                   }
+                )
+              )
+              add(
+                Material3MenuItemData(
+                  title = { Text(text = "Speed & reverb") },
+                  description = { Text(text = "Slow it down, speed it up, put a room behind it") },
+                  icon = {
+                    Icon(
+                      painter = painterResource(R.drawable.speed),
+                      contentDescription = null,
+                      modifier = Modifier.size(24.dp)
+                    )
+                  },
+                  onClick = { showPlaybackEffectsDialog = true }
                 )
               )
               add(

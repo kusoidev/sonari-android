@@ -110,10 +110,10 @@ fun SongMenu(
   val context = LocalContext.current
   val database = LocalDatabase.current
   val playerConnection = LocalPlayerConnection.current ?: return
+  val downloadUtil = LocalDownloadUtil.current
   val songState = database.song(originalSong.id).collectAsState(initial = originalSong)
   val song = songState.value ?: originalSong
-  val download by
-    LocalDownloadUtil.current.getDownload(originalSong.id).collectAsState(initial = null)
+  val download by downloadUtil.getDownload(originalSong.id).collectAsState(initial = null)
   val coroutineScope = rememberCoroutineScope()
   val syncUtils = LocalSyncUtils.current
   val listenTogetherManager = LocalListenTogetherManager.current
@@ -744,12 +744,10 @@ fun SongMenu(
                       Icon(painter = painterResource(R.drawable.offline), contentDescription = null)
                     },
                     onClick = {
-                      DownloadService.sendRemoveDownload(
-                        context,
-                        ExoDownloadService::class.java,
-                        song.id,
-                        false,
-                      )
+                      // Remove the download here, on the manager this app holds, instead of asking
+                      // the download service to: an ask that never ran left the file and the index
+                      // entry behind, and the deleted song came back into the library.
+                      downloadUtil.removeDownload(song.id)
                       // Don't wait for the download service to report back: clear the flags now so
                       // the song drops out of the Downloaded and "All" lists straight away.
                       database.query { updateDownloadedInfo(song.id, false, null) }
@@ -764,12 +762,7 @@ fun SongMenu(
                       CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                     },
                     onClick = {
-                      DownloadService.sendRemoveDownload(
-                        context,
-                        ExoDownloadService::class.java,
-                        song.id,
-                        false,
-                      )
+                      downloadUtil.removeDownload(song.id)
                       database.query { updateDownloadedInfo(song.id, false, null) }
                     }
                   )

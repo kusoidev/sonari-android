@@ -269,7 +269,9 @@ fun Lyrics(
       if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
     }
 
-  val currentSongRomanize = currentSong?.song?.romanizeLyrics ?: true
+  // Auto translate puts the translation on the line under the sung one, which is where the romanized
+  // text goes, so romanization is not applied while it is on.
+  val currentSongRomanize = (currentSong?.song?.romanizeLyrics ?: true) && !autoTranslate
   val parsedLines = remember(lyrics) { lyrics?.let(::parseLyrics).orEmpty() }
   val isSynced = remember(parsedLines) { parsedLines.any { it.time > 0L } }
   val lines =
@@ -481,9 +483,13 @@ fun Lyrics(
       kotlinx.coroutines.delay(100)
 
       val effectiveApiKey = if (aiProvider == "DeepL") deeplApiKey else openRouterApiKey
+      // Google needs no account, so there is no key of its own for it to be missing.
+      val hasCredentials = aiProvider == "Google" || effectiveApiKey.isNotBlank()
       if (
         autoTranslate &&
-          effectiveApiKey.isNotBlank() &&
+          hasCredentials &&
+          // Only a song in another language: English lyrics translated to English can only lose.
+          looksNonEnglish(lyrics.orEmpty()) &&
           !LyricsTranslationHelper.hasTranslations(lyricsEntity) &&
           LyricsTranslationHelper.status.value !is
             LyricsTranslationHelper.TranslationStatus.Translating &&
@@ -497,7 +503,8 @@ fun Lyrics(
   LaunchedEffect(showLyrics, lines.size) {
     LyricsTranslationHelper.manualTrigger.collect {
       val effectiveApiKey = if (aiProvider == "DeepL") deeplApiKey else openRouterApiKey
-      if (showLyrics && lines.isNotEmpty() && effectiveApiKey.isNotBlank()) {
+      val hasCredentials = aiProvider == "Google" || effectiveApiKey.isNotBlank()
+      if (showLyrics && lines.isNotEmpty() && hasCredentials) {
         LyricsTranslationHelper.translateLyrics(
           lyrics = lines,
           targetLanguage = translateLanguage,
@@ -514,7 +521,7 @@ fun Lyrics(
           songId = currentSong?.id ?: "",
           database = database
         )
-      } else if (effectiveApiKey.isBlank()) {
+      } else if (!hasCredentials) {
         Toast.makeText(context, context.getString(R.string.ai_api_key_required), Toast.LENGTH_SHORT)
           .show()
       }
@@ -643,7 +650,13 @@ fun Lyrics(
       val sliderPosition = sliderPositionProvider()
       isSeeking = sliderPosition != null
       val position = sliderPosition ?: playerConnection.player.currentPosition
-      currentPlaybackPosition = position
+      // The loop runs at the frame rate, but the position only reaches the lyrics when it has moved
+      // on by a step. Handing it over every frame re-styled every word of the sung line for a few
+      // milliseconds of fill - a text layout, a gradient and a shadow per word, per frame - which is
+      // what made the player stutter whenever there were lyrics on screen. A step every 32 ms still
+      // reads as a continuous sweep.
+      val stepped = position / LyricsPositionStepMs * LyricsPositionStepMs
+      if (stepped != currentPlaybackPosition) currentPlaybackPosition = stepped
       val lyricsOffset = currentSong?.song?.lyricsOffset ?: 0
       currentLineIndex = findCurrentLineIndex(lines, position + lyricsOffset)
     }
@@ -2638,4 +2651,25 @@ private const val sonari_INITIAL_SCROLL_DURATION = 1000L
 private const val sonari_SEEK_DURATION = 800L
 private const val sonari_FAST_SEEK_DURATION = 600L
 
+/** How often the playback position is handed to the lyrics: about thirty times a second. */
+private const val LyricsPositionStepMs = 32L
+
 val LyricsPreviewTime = 2.seconds
+
+/**
+ * Whether the lyrics are written in a script other than Latin, i.e. the song is not in English.
+ *
+ * Auto translate is for those songs: an English song translated into English is a round trip that can
+ * only make the words worse. Text in Latin letters is left alone even when the language is Spanish or
+ * German rather than English — telling those apart takes the model itself, not a character range.
+ */
+private fun looksNonEnglish(lyrics: String): Boolean {
+  var letters = 0
+  var nonLatin = 0
+  lyrics.forEach { character ->
+    if (!character.isLetter()) return@forEach
+    letters++
+    if (character.code >= 0x0250) nonLatin++
+  }
+  return letters > 0 && nonLatin * 100 / letters >= 5
+}

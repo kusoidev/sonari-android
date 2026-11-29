@@ -128,11 +128,16 @@ private fun calculateThumbnailDimensions(
     } else {
       containerWidth - (horizontalPadding * 2)
     }
+  // The corner grows with the cover so it does not read as a square picture, but it is stopped
+  // short of the small thumbnails' own curve: at this size that curve turns into a blob.
+  val scaledCornerRadius =
+    ((cornerRadius * 2) * (effectiveSize / SmallThumbnailSide)).coerceAtMost(MaxCoverCorner)
+
   return ThumbnailDimensions(
     itemWidth = containerWidth,
     containerSize = containerWidth,
     thumbnailSize = effectiveSize,
-    cornerRadius = cornerRadius * 2
+    cornerRadius = scaledCornerRadius
   )
 }
 
@@ -254,6 +259,7 @@ fun Thumbnail(
   isListenTogetherGuest: Boolean = false,
   onClick: () -> Unit = {},
   artworkSharedModifier: Modifier = Modifier,
+  artworkFlight: ArtworkFlight? = null,
 ) {
   val playerConnection = LocalPlayerConnection.current ?: return
   val context = LocalContext.current
@@ -458,7 +464,8 @@ fun Thumbnail(
                 playerBackground = playerBackground,
                 onClick = onClick,
                 sharedArtworkModifier =
-                  if (item.mediaId == mediaMetadata?.id) artworkSharedModifier else Modifier
+                  if (item.mediaId == mediaMetadata?.id) artworkSharedModifier else Modifier,
+                artworkFlight = artworkFlight
               )
             }
           }
@@ -539,6 +546,12 @@ private fun ThumbnailHeader(
   }
 }
 
+/** As round as the big cover gets: enough to see the corners are soft, not enough to be a blob. */
+private val MaxCoverCorner = 16.dp
+
+/** The cover size the corner radius is drawn against: the side of the small thumbnails. */
+private val SmallThumbnailSide = 56.dp
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ThumbnailItem(
@@ -559,6 +572,7 @@ private fun ThumbnailItem(
   playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
   onClick: () -> Unit = {},
   sharedArtworkModifier: Modifier = Modifier,
+  artworkFlight: ArtworkFlight? = null,
   modifier: Modifier = Modifier,
 ) {
   val rotatingThumbnail by rememberPreference(RotatingThumbnailKey, defaultValue = false)
@@ -655,6 +669,10 @@ private fun ThumbnailItem(
       modifier =
         Modifier.size(dimensions.thumbnailSize)
           .then(sharedArtworkModifier)
+          // Reported from here rather than from the caller: the radius is the one this cover is
+          // drawn with, so the copy that flies into the queue starts out with the same soft corners
+          // instead of sharp ones that round off only as it lands.
+          .reportArtworkSlot(artworkFlight, dimensions.cornerRadius)
           .graphicsLayer { rotationZ = rotation }
           .clip(
             if (rotatingThumbnail) {

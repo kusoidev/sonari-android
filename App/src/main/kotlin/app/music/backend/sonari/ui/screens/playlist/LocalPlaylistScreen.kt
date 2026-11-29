@@ -369,12 +369,7 @@ fun LocalPlaylistScreen(
               database.transaction { playlist?.id?.let { clearPlaylist(it) } }
             }
             songs.forEach { song ->
-              DownloadService.sendRemoveDownload(
-                context,
-                ExoDownloadService::class.java,
-                song.song.id,
-                false
-              )
+              downloadUtil.removeDownload(song.song.id)
             }
           }
         ) {
@@ -1372,12 +1367,7 @@ fun LocalPlaylistHeader(
                   onShowRemoveDownloadDialog()
                 } else {
                   songs.forEach { song ->
-                    DownloadService.sendRemoveDownload(
-                      context,
-                      ExoDownloadService::class.java,
-                      song.song.id,
-                      false
-                    )
+                    downloadUtil.removeDownload(song.song.id)
                   }
                 }
               },

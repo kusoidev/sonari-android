@@ -3,6 +3,7 @@ package app.music.backend.sonari.lyrics
 import android.content.Context
 import app.music.backend.sonari.lyrics.R
 import app.music.backend.sonari.api.DeepLService
+import app.music.backend.sonari.api.GoogleTranslateService
 import app.music.backend.sonari.api.MistralService
 import app.music.backend.sonari.api.OpenRouterService
 import app.music.backend.sonari.api.OpenRouterStreamingService
@@ -255,8 +256,9 @@ object LyricsTranslationHelper {
       scope.launch(Dispatchers.IO) {
         try {
 
+          // Google's endpoint takes no account, so there is no key for it to be missing.
           val effectiveApiKey = if (provider == "DeepL") deeplApiKey else apiKey
-          if (effectiveApiKey.isBlank()) {
+          if (provider != "Google" && effectiveApiKey.isBlank()) {
             setErrorStatus(
               scope,
               context.getString(app.music.backend.sonari.lyrics.R.string.ai_error_api_key_required)
@@ -288,8 +290,14 @@ object LyricsTranslationHelper {
           val fullText = nonEmptyEntries.joinToString("\n") { it.second.text }
 
           val cacheKey = getCacheKey(fullText, mode, targetLanguage)
-          val cachedTranslations = translationCache[cacheKey]
-          if (cachedTranslations != null && cachedTranslations.size >= nonEmptyEntries.size) {
+          // The memory cache holds what this session translated; the phone holds what any session
+          // did, so words that were translated once are never sent off again after a restart.
+          val cachedTranslations =
+            translationCache[cacheKey]?.takeIf { it.size >= nonEmptyEntries.size }
+              ?: TranslationCacheStore.get(context, fullText, mode, targetLanguage)
+                ?.takeIf { it.size >= nonEmptyEntries.size }
+          if (cachedTranslations != null) {
+            translationCache[cacheKey] = cachedTranslations
 
             nonEmptyEntries.forEachIndexed { idx, (originalIndex, _) ->
               if (idx < cachedTranslations.size) {
@@ -348,7 +356,19 @@ object LyricsTranslationHelper {
 
           val result =
             withTimeoutOrNull(45_000L) {
-              if (provider == "DeepL") {
+              if (provider == "Google") {
+                Timber.d("Using Google translate")
+                GoogleTranslateService.translate(
+                  text = fullText,
+                  targetLanguage = targetLanguage,
+                  onLog = { logMsg ->
+                    val currentStatus = _status.value
+                    if (currentStatus is TranslationStatus.Translating) {
+                      _status.value = currentStatus.copy(logs = currentStatus.logs + logMsg)
+                    }
+                  }
+                )
+              } else if (provider == "DeepL") {
                 Timber.d("Using DeepL for translation")
                 DeepLService.translate(
                   text = fullText,
@@ -465,6 +485,11 @@ object LyricsTranslationHelper {
 
               val cacheKey2 = getCacheKey(fullText, mode, targetLanguage)
               translationCache[cacheKey2] = translatedLines
+
+              // Onto the phone straight away, so these words cost nothing the next time they play.
+              scope.launch(Dispatchers.IO) {
+                TranslationCacheStore.put(context, fullText, mode, targetLanguage, translatedLines)
+              }
 
               if (songId.isNotBlank() && database != null) {
                 scope.launch(Dispatchers.IO) {

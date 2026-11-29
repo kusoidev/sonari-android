@@ -982,12 +982,7 @@ private fun OnlinePlaylistHeader(
                 }
               } else {
                 allSongs.forEach { song ->
-                  DownloadService.sendRemoveDownload(
-                    context,
-                    ExoDownloadService::class.java,
-                    song.id,
-                    false,
-                  )
+                  downloadUtil.removeDownload(song.id)
                 }
               }
             }

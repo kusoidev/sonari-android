@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -24,7 +23,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import coil3.compose.AsyncImage
 import kotlin.math.roundToInt
@@ -50,9 +48,15 @@ class ArtworkFlight {
   var queue by mutableStateOf<ArtworkSlot?>(null)
 }
 
-/** Reports where the player's artwork is drawn, for [ArtworkFlight] to carry the cover from. */
-fun Modifier.reportArtworkSlot(flight: ArtworkFlight, cornerRadius: Dp): Modifier =
+/**
+ * Reports where the player's artwork is drawn, for [ArtworkFlight] to carry the cover from.
+ *
+ * The radius reported is the one the cover is actually drawn with, so the travelling copy starts out
+ * with the same soft corners instead of growing them as it flies.
+ */
+fun Modifier.reportArtworkSlot(flight: ArtworkFlight?, cornerRadius: Dp): Modifier =
   onGloballyPositioned { coordinates ->
+    if (flight == null) return@onGloballyPositioned
     flight.player =
       ArtworkSlot(
         rect = Rect(coordinates.positionInRoot(), coordinates.size.toSize()),
@@ -67,39 +71,43 @@ internal fun smoothStep(edge0: Float, edge1: Float, value: Float): Float {
   return t * t * (3f - 2f * t)
 }
 
-/** Where in the shot the cover starts to move, and where it is done moving. */
-private const val TRAVEL_START = 0.30f
-private const val TRAVEL_END = 0.80f
-private const val SHRINK_START = 0.24f
-private const val SHRINK_END = 0.74f
+/** How far into the move the player's own copy has been taken over by the travelling one. */
+private const val COVER_HANDED_OVER = 0.06f
 
 /**
- * How far into the drag the travelling cover has taken the cover over from the copy the player
- * draws. It fades in *on top of* that copy, which never dims: two copies at half opacity are not one
- * opaque cover - the screen behind them shows through - and that dip in solidity is the blink you
- * see at each end of the move. So one copy is always solid, and the other only ever fades over it.
+ * How far the cover has moved at a given sheet progress.
+ *
+ * The sheet is animated on a spring, which crosses most of its travel in the first frames: read
+ * straight off that, the cover jumped to halfway at once and then crawled the rest of the way. The
+ * square spreads the move over the whole animation, so it starts gently, carries the cover along and
+ * settles as the sheet lands.
  */
-internal const val COVER_HANDED_OVER = 0.06f
+internal fun artworkMove(progress: Float): Float {
+  val p = progress.coerceIn(0f, 1f)
+  return p * p
+}
 
 /** From here the queue header's own copy is solid under the travelling one. */
-internal const val SLOT_TAKES_COVER = TRAVEL_END
+internal const val SLOT_TAKES_COVER = 0.85f
 
 /** How far into the drag the queue's slot has become the solid copy of the cover. */
-internal fun artworkHandoff(progress: Float): Float = smoothStep(0.85f, 1f, progress)
+internal fun artworkHandoff(progress: Float): Float = smoothStep(0.9f, 1f, artworkMove(progress))
 
 /** Has the travelling copy taken the cover over from the player's own? */
-internal fun artworkCarried(progress: Float): Boolean = progress >= COVER_HANDED_OVER
+internal fun artworkCarried(progress: Float): Boolean = artworkMove(progress) >= COVER_HANDED_OVER
 
 /** Is the queue header's copy of the cover solid yet? */
-internal fun slotHoldsCover(progress: Float): Boolean = progress >= SLOT_TAKES_COVER
+internal fun slotHoldsCover(progress: Float): Boolean = artworkMove(progress) >= SLOT_TAKES_COVER
 
 /**
- * The travelling copy's opacity: it fades in over the player's copy, stays solid while it flies, and
- * fades out over the queue's copy in the header.
+ * The travelling copy's opacity: it fades in over the player's copy, stays solid while it flies,
+ * and fades out over the queue's copy in the header.
  */
-internal fun artworkFlightAlpha(progress: Float): Float =
-  if (progress < COVER_HANDED_OVER) smoothStep(0f, COVER_HANDED_OVER, progress)
+internal fun artworkFlightAlpha(progress: Float): Float {
+  val move = artworkMove(progress)
+  return if (move < COVER_HANDED_OVER) smoothStep(0f, COVER_HANDED_OVER, move)
   else 1f - artworkHandoff(progress)
+}
 
 /**
  * The one cover that travels. Drawn on top of the sheet, so it is never clipped by the queue rising
@@ -120,37 +128,57 @@ fun ArtworkFlightOverlay(
   val to = flight.queue ?: from
   if (url.isNullOrEmpty()) return
 
-  // Read here, in this composable's own scope: the drag recomposes this one small overlay and
-  // nothing else in the player.
-  val slide = progress().coerceIn(0f, 1f)
-  val alpha = artworkFlightAlpha(slide)
+  val density = LocalDensity.current
+  var origin by remember { mutableStateOf(Offset.Zero) }
+
+  // The cover keeps the size it was measured at and is only scaled: the move then lives entirely in
+  // the placement and layer lambdas below, which are re-run per frame, so a drag never recomposes this
+  // overlay (and the image inside it) - which is what made the move stutter.
+  val fromWidth = from.rect.width.coerceAtLeast(1f)
+  val fromHeight = from.rect.height.coerceAtLeast(1f)
+  val toWidth = to.rect.width.coerceAtLeast(1f)
+  val toHeight = to.rect.height.coerceAtLeast(1f)
 
   // Even at zero alpha the cover stays composed: the image is loaded and ready while the queue is
   // still shut, so the first frame it is needed in is a frame it can already draw. Unmounting it
   // would mean loading it the moment the drag starts, and the empty frame that shows up as a blink.
-  val travel = smoothStep(TRAVEL_START, TRAVEL_END, slide)
-  val shrink = smoothStep(SHRINK_START, SHRINK_END, slide)
-  val centerX = from.rect.center.x + (to.rect.center.x - from.rect.center.x) * travel
-  val centerY = from.rect.center.y + (to.rect.center.y - from.rect.center.y) * travel
-  val width = from.rect.width + (to.rect.width - from.rect.width) * shrink
-  val height = from.rect.height + (to.rect.height - from.rect.height) * shrink
-  val cornerRadius = from.cornerRadius + (to.cornerRadius - from.cornerRadius) * shrink
-
-  val density = LocalDensity.current
-  var origin by remember { mutableStateOf(Offset.Zero) }
-
   Box(modifier = modifier.onGloballyPositioned { origin = it.positionInRoot() }) {
     Box(
       modifier =
-        Modifier.offset {
+        Modifier.size(
+            width = with(density) { fromWidth.toDp() },
+            height = with(density) { fromHeight.toDp() },
+          )
+          .offset {
+            // Read in here, not in the composition: the cover is re-placed every frame of the drag
+            // without anything recomposing.
+            val move = artworkMove(progress())
             IntOffset(
-              (centerX - origin.x - width / 2f).roundToInt(),
-              (centerY - origin.y - height / 2f).roundToInt(),
+              (from.rect.center.x +
+                  (to.rect.center.x - from.rect.center.x) * move -
+                  origin.x -
+                  fromWidth / 2f)
+                .roundToInt(),
+              (from.rect.center.y +
+                  (to.rect.center.y - from.rect.center.y) * move -
+                  origin.y -
+                  fromHeight / 2f)
+                .roundToInt(),
             )
           }
-          .size(width = with(density) { width.toDp() }, height = with(density) { height.toDp() })
-          .graphicsLayer { this.alpha = alpha }
-          .clip(RoundedCornerShape(cornerRadius))
+          .graphicsLayer {
+            // Scaling from the centre keeps the middle of the cover exactly where the offset put it,
+            // so size and position can be driven separately without either drifting.
+            val move = artworkMove(progress())
+            scaleX = 1f + (toWidth / fromWidth - 1f) * move
+            scaleY = 1f + (toHeight / fromHeight - 1f) * move
+            alpha = artworkFlightAlpha(progress())
+            shape =
+              RoundedCornerShape(
+                from.cornerRadius + (to.cornerRadius - from.cornerRadius) * move
+              )
+            clip = true
+          }
           // The same backing the player draws behind its artwork. A thumbnail that is not square
           // leaves bars either side of it in that colour, and a travelling copy without them would
           // make those bars disappear while the picture is in the air.

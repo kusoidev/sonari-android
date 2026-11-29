@@ -16,7 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -36,10 +35,10 @@ import androidx.navigation.NavController
 import app.music.backend.sonari.LocalPlayerAwareWindowInsets
 import app.music.backend.sonari.R
 import app.music.backend.sonari.api.DeepLService
+import app.music.backend.sonari.api.GoogleTranslateService
 import app.music.backend.sonari.api.OpenRouterService
 import kotlinx.coroutines.launch
 import app.music.backend.sonari.constants.AiProviderKey
-import app.music.backend.sonari.constants.AiRecommendationsKey
 import app.music.backend.sonari.constants.AutoTranslateKey
 import app.music.backend.sonari.constants.DeeplApiKey
 import app.music.backend.sonari.constants.DeeplFormalityKey
@@ -74,7 +73,6 @@ fun AiSettings(
   var translateLanguage by rememberPreference(TranslateLanguageKey, "en")
   var translateMode by rememberPreference(TranslateModeKey, "Literal")
   var autoTranslate by rememberPreference(AutoTranslateKey, false)
-  var aiRecommendations by rememberPreference(AiRecommendationsKey, false)
   var deeplApiKey by rememberPreference(DeeplApiKey, "")
   var deeplFormality by rememberPreference(DeeplFormalityKey, "default")
 
@@ -98,6 +96,8 @@ fun AiSettings(
       "Groq" to "https://api.groq.com/openai/v1/chat/completions",
       "Opper" to "https://api.opper.ai/v3/compat/chat/completions",
       "Puter" to "https://api.puter.com/puterai/openai/v1/chat/completions",
+      // No account and no key: Google's own endpoint does the translating.
+      "Google" to "https://translate.googleapis.com/translate_a/single",
       "DeepL" to "https://api.deepl.com/v2/translate",
       "Custom" to ""
     )
@@ -117,6 +117,7 @@ fun AiSettings(
       "Groq" to stringResource(R.string.ai_provider_groq_help),
       "Opper" to stringResource(R.string.ai_provider_opper_help),
       "Puter" to stringResource(R.string.ai_provider_puter_help),
+      "Google" to stringResource(R.string.ai_provider_google_help),
       "DeepL" to stringResource(R.string.ai_provider_deepl_help),
       "Custom" to ""
     )
@@ -196,6 +197,7 @@ fun AiSettings(
           "claude-3-5-sonnet-latest",
           "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo"
         ),
+      "Google" to listOf(),
       "DeepL" to listOf(),
       "Custom" to listOf()
     )
@@ -207,8 +209,6 @@ fun AiSettings(
   var showTranslateModeDialog by rememberSaveable { mutableStateOf(false) }
   var showTranslateModeHelpDialog by rememberSaveable { mutableStateOf(false) }
   var showApiHelpDialog by rememberSaveable { mutableStateOf(false) }
-  var showRefreshDialog by rememberSaveable { mutableStateOf(false) }
-  var showTasteGenerationDialog by rememberSaveable { mutableStateOf(false) }
   var showLogsDialog by rememberSaveable { mutableStateOf(false) }
 
   var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
@@ -286,7 +286,7 @@ fun AiSettings(
       onDismiss = { showProviderDialog = false },
       onSelect = {
         aiProvider = it
-        if (it != "Custom" && it != "DeepL") {
+        if (it != "Custom" && it != "DeepL" && it != "Google") {
           openRouterBaseUrl = aiProviders[it] ?: ""
         }
 
@@ -589,7 +589,7 @@ fun AiSettings(
                 onClick = { showDeeplFormalityDialog = true }
               )
             )
-          } else {
+          } else if (aiProvider != "Google") {
             add(
               Material3SettingsItem(
                 isHighlighted = (highlightKey == stringResource(R.string.ai_api_key)),
@@ -622,7 +622,7 @@ fun AiSettings(
                   } else null
               )
             )
-            if (aiProvider != "DeepL") {
+            if (aiProvider != "DeepL" && aiProvider != "Google") {
               add(
                 Material3SettingsItem(
                   isHighlighted = (highlightKey == stringResource(R.string.ai_model)),
@@ -676,7 +676,18 @@ fun AiSettings(
                   testStatusMessage = "Testing..."
                   coroutineScope.launch {
                     try {
-                      if (aiProvider == "DeepL") {
+                      if (aiProvider == "Google") {
+                        val res = GoogleTranslateService.testConnection(translateLanguage)
+                        isTesting = false
+                        if (res.isSuccess) {
+                          testIsSuccess = true
+                          testStatusMessage = res.getOrNull() ?: "Connected successfully!"
+                        } else {
+                          testIsSuccess = false
+                          testStatusMessage =
+                            res.exceptionOrNull()?.message ?: "Google connection failed"
+                        }
+                      } else if (aiProvider == "DeepL") {
                         if (deeplApiKey.isBlank()) {
                           isTesting = false
                           testIsSuccess = false
@@ -752,40 +763,6 @@ fun AiSettings(
           )
         }
     )
-
-    Spacer(modifier = Modifier.height(16.dp))
-
-    Material3SettingsGroup(
-      title = stringResource(R.string.ai_recommendations),
-      items =
-        buildList {
-          add(
-            Material3SettingsItem(
-              isHighlighted = (highlightKey == stringResource(R.string.ai_recommendations)),
-              icon = painterResource(R.drawable.ai_pfp),
-              title = { Text(stringResource(R.string.ai_recommendations)) },
-              description = { Text(stringResource(R.string.ai_recommendations_desc)) },
-              trailingContent = {
-                Switch(checked = aiRecommendations, onCheckedChange = { aiRecommendations = it })
-              },
-              onClick = { aiRecommendations = !aiRecommendations }
-            )
-          )
-        }
-    )
-
-    if (showRefreshDialog) {
-      app.music.backend.sonari.ui.component.RefreshAiRecommendationDialog(
-        onDismiss = { showRefreshDialog = false }
-      )
-    }
-
-    if (showTasteGenerationDialog) {
-      app.music.backend.sonari.ui.component.CreateFromTasteDialog(
-        onDismiss = { showTasteGenerationDialog = false },
-        onPlaylistCreated = { showTasteGenerationDialog = false }
-      )
-    }
 
     Spacer(modifier = Modifier.height(16.dp))
 

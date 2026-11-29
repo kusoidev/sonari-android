@@ -265,12 +265,7 @@ fun AutoPlaylistScreen(
           onClick = {
             showRemoveDownloadDialog = false
             songs!!.forEach { song ->
-              DownloadService.sendRemoveDownload(
-                context,
-                ExoDownloadService::class.java,
-                song.song.id,
-                false,
-              )
+              downloadUtil.removeDownload(song.song.id)
             }
           },
         ) {
@@ -766,12 +761,7 @@ private fun AutoPlaylistHeader(
                     onShowRemoveDownloadDialog()
                   } else {
                     songs.forEach { song ->
-                      DownloadService.sendRemoveDownload(
-                        context,
-                        ExoDownloadService::class.java,
-                        song.song.id,
-                        false,
-                      )
+                      downloadUtil.removeDownload(song.song.id)
                     }
                   }
                 },

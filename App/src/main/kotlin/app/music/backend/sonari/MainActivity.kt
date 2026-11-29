@@ -164,7 +164,6 @@ import app.music.backend.sonari.innertube.models.WatchEndpoint
 import com.valentinilk.shimmer.LocalShimmerTheme
 import dagger.hilt.android.AndroidEntryPoint
 import app.music.backend.sonari.constants.*
-import app.music.backend.sonari.constants.AiRecommendationsKey
 import app.music.backend.sonari.constants.AppBarHeight
 import app.music.backend.sonari.constants.AppLanguageKey
 import app.music.backend.sonari.constants.DarkModeKey
@@ -249,9 +248,6 @@ import app.music.backend.sonari.ui.utils.appBarScrollBehavior
 import app.music.backend.sonari.ui.utils.resetHeightOffset
 import app.music.backend.sonari.utils.SyncUtils
 import app.music.backend.sonari.utils.dataStore
-import app.music.backend.sonari.ai.AiRecommendationHelper
-import app.music.backend.sonari.constants.AiRecommendationsKey
-import app.music.backend.sonari.constants.LastAiRecommendationUpdateDayKey
 import app.music.backend.sonari.constants.CreateFromTasteDailyKey
 import app.music.backend.sonari.constants.LastCreateFromTasteUpdateDayKey
 import androidx.datastore.preferences.core.edit
@@ -596,16 +592,6 @@ class MainActivity : ComponentActivity() {
     }
 
     lifecycleScope.launch {
-      val aiRecommendationsEnabled = dataStore.data.map { it[AiRecommendationsKey] ?: false }.first()
-      if (aiRecommendationsEnabled) {
-        val lastUpdate = dataStore.data.map { it[LastAiRecommendationUpdateDayKey] ?: 0L }.first()
-        val currentDay = System.currentTimeMillis() / (1000 * 60 * 60 * 24)
-        if (lastUpdate != currentDay) {
-          dataStore.edit { it[LastAiRecommendationUpdateDayKey] = currentDay }
-          AiRecommendationHelper.generateRecommendations(this@MainActivity)
-        }
-      }
-
       dataStore.data
         .map {
           (try {
@@ -628,49 +614,10 @@ class MainActivity : ComponentActivity() {
     }
 
     lifecycleScope.launch {
-      val aiRecommendationsEnabled = dataStore.data.map { it[AiRecommendationsKey] ?: false }.first()
-      if (aiRecommendationsEnabled) {
-        val lastUpdate = dataStore.data.map { it[LastAiRecommendationUpdateDayKey] ?: 0L }.first()
-        val currentDay = System.currentTimeMillis() / (1000 * 60 * 60 * 24)
-        if (lastUpdate != currentDay) {
-          dataStore.edit { it[LastAiRecommendationUpdateDayKey] = currentDay }
-          AiRecommendationHelper.generateRecommendations(this@MainActivity)
-        }
-      }
-
-      dataStore.data
-        .map {
-          (try {
-            it[AiRecommendationsKey]
-          } catch (e: Exception) {
-            null
-          }) ?: false
-        }
-        .distinctUntilChanged()
-        .collectLatest { enabled ->
-          val workManager = androidx.work.WorkManager.getInstance(this@MainActivity)
-          if (enabled) {
-            val request =
-              androidx.work
-                .PeriodicWorkRequestBuilder<app.music.backend.sonari.ai.AiRecommendationWorker>(
-                  1,
-                  java.util.concurrent.TimeUnit.DAYS
-                )
-                .setConstraints(
-                  androidx.work.Constraints.Builder()
-                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                    .build()
-                )
-                .build()
-            workManager.enqueueUniquePeriodicWork(
-              "AiRecommendationWorker",
-              androidx.work.ExistingPeriodicWorkPolicy.KEEP,
-              request
-            )
-          } else {
-            workManager.cancelUniqueWork("AiRecommendationWorker")
-          }
-        }
+      // AI recommendations are no longer a setting of the app, so a schedule left over from an
+      // earlier version is cancelled here instead of asking the AI for playlists in the background.
+      androidx.work.WorkManager.getInstance(this@MainActivity)
+        .cancelUniqueWork("AiRecommendationWorker")
     }
 
     setContent {

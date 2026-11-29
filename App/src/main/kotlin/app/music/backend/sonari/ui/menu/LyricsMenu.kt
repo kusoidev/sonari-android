@@ -103,8 +103,13 @@ fun LyricsMenu(
   val openRouterModel by rememberPreference(OpenRouterModelKey, "openrouter/free")
   val deeplFormality by rememberPreference(DeeplFormalityKey, "default")
 
+  // Google needs no account at all, so only the providers with a key of their own can be missing it.
   val hasApiKey =
-    if (aiProvider == "DeepL") deeplApiKey.isNotBlank() else openRouterApiKey.isNotBlank()
+    when (aiProvider) {
+      "Google" -> true
+      "DeepL" -> deeplApiKey.isNotBlank()
+      else -> openRouterApiKey.isNotBlank()
+    }
 
   val hasTranslations by LyricsTranslationHelper.hasActiveTranslations.collectAsState()
 
@@ -343,6 +348,58 @@ fun LyricsMenu(
 
   LaunchedEffect(songProvider()) { isChecked = songProvider()?.romanizeLyrics ?: true }
 
+  // Romanized and translated lyrics both go on the line under the sung one, so only one of them can
+  // be on: turning either one on turns the other off.
+  val clearTranslations = {
+    lyricsProvider()?.let { lyrics ->
+      val clearedLyrics = LyricsTranslationHelper.clearTranslations(lyrics)
+      database.query { upsert(clearedLyrics) }
+      LyricsTranslationHelper.triggerClearTranslations()
+    }
+    Unit
+  }
+
+  val setAutoTranslate = { enabled: Boolean ->
+    autoTranslate = enabled
+    if (enabled) {
+      // The translation takes the romanized line's place on this track.
+      songProvider()?.let { song ->
+        isChecked = false
+        if (song.romanizeLyrics) {
+          database.query { upsert(song.copy(romanizeLyrics = false)) }
+        }
+      }
+    } else if (hasTranslations) {
+      clearTranslations()
+    }
+    Unit
+  }
+
+  // Without an AI key there is nothing to translate with, but the entry stays where it is so the
+  // setting can be found; turning it on says what is missing instead of doing nothing at all.
+  val requestAutoTranslate = { enabled: Boolean ->
+    if (hasApiKey) {
+      setAutoTranslate(enabled)
+    } else {
+      Toast.makeText(context, context.getString(R.string.ai_api_key_required_hint), Toast.LENGTH_SHORT)
+        .show()
+    }
+    Unit
+  }
+
+  val setRomanize = { enabled: Boolean ->
+    isChecked = enabled
+    songProvider()?.let { song ->
+      database.query { upsert(song.copy(romanizeLyrics = enabled)) }
+    }
+    if (enabled && autoTranslate) {
+      // The romanized line comes back, so the translation goes.
+      autoTranslate = false
+      if (hasTranslations) clearTranslations()
+    }
+    Unit
+  }
+
   LaunchedEffect(songProvider()) { lyricsOffset = songProvider()?.lyricsOffset ?: 0 }
 
   val configuration = LocalConfiguration.current
@@ -409,44 +466,24 @@ fun LyricsMenu(
       Material3MenuGroup(
         items =
           buildList {
-            if (hasApiKey) {
-              add(
-                Material3MenuItemData(
-                  title = { Text(stringResource(R.string.lyrics_translation_menu)) },
-                  icon = {
-                    Icon(
-                      painter = painterResource(R.drawable.translate),
-                      contentDescription = null,
-                    )
-                  },
-                  onClick = {
-                    autoTranslate = !autoTranslate
-                    if (!autoTranslate && hasTranslations) {
-                      lyricsProvider()?.let { lyrics ->
-                        val clearedLyrics = LyricsTranslationHelper.clearTranslations(lyrics)
-                        database.query { upsert(clearedLyrics) }
-                        LyricsTranslationHelper.triggerClearTranslations()
-                      }
-                    }
-                  },
-                  trailingContent = {
-                    Switch(
-                      checked = autoTranslate,
-                      onCheckedChange = { newCheckedState ->
-                        autoTranslate = newCheckedState
-                        if (!newCheckedState && hasTranslations) {
-                          lyricsProvider()?.let { lyrics ->
-                            val clearedLyrics = LyricsTranslationHelper.clearTranslations(lyrics)
-                            database.query { upsert(clearedLyrics) }
-                            LyricsTranslationHelper.triggerClearTranslations()
-                          }
-                        }
-                      },
-                    )
-                  },
-                )
+            add(
+              Material3MenuItemData(
+                title = { Text(stringResource(R.string.lyrics_translation_menu)) },
+                icon = {
+                  Icon(
+                    painter = painterResource(R.drawable.translate),
+                    contentDescription = null,
+                  )
+                },
+                onClick = { requestAutoTranslate(!autoTranslate) },
+                trailingContent = {
+                  Switch(
+                    checked = autoTranslate,
+                    onCheckedChange = { newCheckedState -> requestAutoTranslate(newCheckedState) },
+                  )
+                },
               )
-            }
+            )
 
             add(
               Material3MenuItemData(
@@ -480,21 +517,11 @@ fun LyricsMenu(
                     contentDescription = null,
                   )
                 },
-                onClick = {
-                  isChecked = !isChecked
-                  songProvider()?.let { song ->
-                    database.query { upsert(song.copy(romanizeLyrics = isChecked)) }
-                  }
-                },
+                onClick = { setRomanize(!isChecked) },
                 trailingContent = {
                   Switch(
                     checked = isChecked,
-                    onCheckedChange = { newCheckedState ->
-                      isChecked = newCheckedState
-                      songProvider()?.let { song ->
-                        database.query { upsert(song.copy(romanizeLyrics = newCheckedState)) }
-                      }
-                    }
+                    onCheckedChange = { newCheckedState -> setRomanize(newCheckedState) },
                   )
                 }
               )

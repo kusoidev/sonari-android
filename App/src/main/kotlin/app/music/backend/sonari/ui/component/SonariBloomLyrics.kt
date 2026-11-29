@@ -350,34 +350,25 @@ fun sonariBloomLine(
       }
     }
 
-    if (showRomanized) {
-      val romanizedText by entry.romanizedTextFlow.collectAsState()
-      romanizedText?.let { romanized ->
-        Text(
-          text = romanized,
-          fontSize = (textSize * 0.65f).sp,
-          color = textColor.copy(alpha = 0.6f),
-          textAlign = agentTextAlign,
-          fontWeight = FontWeight.SemiBold,
-          modifier = Modifier.padding(top = 2.dp).fillMaxWidth(),
-          lineHeight = (textSize * 0.65f * lineSpacing.coerceAtMost(1.3f)).sp
-        )
+    // One line under the sung one: the translation when there is one, the romanized text otherwise.
+    val romanizedText by entry.romanizedTextFlow.collectAsState()
+    val translatedText by entry.translatedTextFlow.collectAsState()
+    val underText =
+      when {
+        showTranslated -> translatedText
+        showRomanized -> romanizedText
+        else -> null
       }
-    }
-
-    if (showTranslated) {
-      val translatedText by entry.translatedTextFlow.collectAsState()
-      translatedText?.let { translated ->
-        Text(
-          text = translated,
-          fontSize = (textSize * 0.7f).sp,
-          color = textColor.copy(alpha = 0.8f),
-          textAlign = agentTextAlign,
-          fontWeight = FontWeight.Medium,
-          modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
-          lineHeight = (textSize * 0.7f * lineSpacing.coerceAtMost(1.3f)).sp
-        )
-      }
+    underText?.let { text ->
+      Text(
+        text = text,
+        fontSize = (textSize * (if (showTranslated) 0.7f else 0.65f)).sp,
+        color = textColor.copy(alpha = if (showTranslated) 0.8f else 0.6f),
+        textAlign = agentTextAlign,
+        fontWeight = if (showTranslated) FontWeight.Medium else FontWeight.SemiBold,
+        modifier = Modifier.padding(top = if (showTranslated) 4.dp else 2.dp).fillMaxWidth(),
+        lineHeight = (textSize * 0.7f * lineSpacing.coerceAtMost(1.3f)).sp
+      )
     }
   }
 }

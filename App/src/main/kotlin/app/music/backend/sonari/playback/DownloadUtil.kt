@@ -90,6 +90,26 @@ constructor(
 
   val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
 
+  /**
+   * Whether a download the index calls completed still has its audio on this device.
+   *
+   * The index keeps saying "completed" for a download that was removed while the app was not
+   * running, or whose file was deleted outside the app. Reading that as "still on disk" is what put
+   * a deleted song back into the library a moment after the list had been drawn from the database:
+   * the download flags were set again and the song row was recreated from the stale entry. Every
+   * download in this app is cached under the song id, so a completed one with nothing left in the
+   * download cache has no audio behind it.
+   */
+  private fun downloadIsOnDisk(download: Download): Boolean {
+    val cacheKey = download.request.customCacheKey ?: return true
+    // Only a download with nothing left in the cache at all is a ghost: anything still holding a
+    // file is left alone, so a download the app cannot read the cache of is never thrown away.
+    return runCatching {
+        downloadCache.getCachedSpans(cacheKey).any { span -> span.file?.exists() == true }
+      }
+      .getOrDefault(true)
+  }
+
   private val dataSourceFactory: androidx.media3.datasource.DataSource.Factory =
     ResolvingDataSource.Factory(
       ChunkingDataSourceFactory(
@@ -424,6 +444,27 @@ constructor(
     scope.launch(Dispatchers.IO) { reconcileLibraryWithDownloads() }
   }
 
+  /**
+   * Removes a song's download from this device, here and now.
+   *
+   * It used to be only asked for, with an intent to the download service. An intent that never ran —
+   * the app closed right after the tap, the service not started — left both the file and the index
+   * entry behind, and the library rebuilt itself from that entry, so the song the user had just
+   * deleted came back. Doing it on the download manager this app already holds cannot be lost.
+   */
+  fun removeDownload(songId: String) {
+    database.query { updateDownloadedInfo(songId, false, null) }
+    downloads.update { map -> map - songId }
+    scope.launch(Dispatchers.IO) {
+      runCatching { downloadManager.removeDownload(songId) }
+        .onFailure { timber.log.Timber.w(it, "could not remove the download of %s", songId) }
+      // Take whatever the manager left behind as well: a removal that only half happened used to
+      // leave the audio on the device for good.
+      runCatching { downloadCache.removeResource(songId) }
+      reconcileLibraryWithDownloads()
+    }
+  }
+
   fun release() {
     scope.cancel()
   }
@@ -442,6 +483,7 @@ constructor(
    * though the file was sitting on the device.
    */
   private fun insertDownloadedSong(download: Download) {
+    if (!downloadIsOnDisk(download)) return
     val mediaId = download.request.id
     val downloadDate = downloadDateOf(download)
     database.query {
@@ -466,6 +508,7 @@ constructor(
    * fixed in place instead of the user having to delete and re-download it.
    */
   private suspend fun ensureDownloadedSongMetadata(download: Download) {
+    if (!downloadIsOnDisk(download)) return
     val mediaId = download.request.id
     val downloadDate = downloadDateOf(download)
     // Whatever happens below, the song must exist and be flagged as downloaded, otherwise it never
@@ -586,7 +629,21 @@ constructor(
     val flagged = database.downloadedSongIdsBlocking().toHashSet()
     val known = database.allSongIdsBlocking().toHashSet()
 
-    completed.forEach { download ->
+    // A completed entry whose audio is gone has been deleted — by the user, or from the device — and
+    // only the index still remembers it. Trusting it is what brought a deleted song back into the
+    // library a moment after the list had been drawn without it: the flags went back on and the song
+    // row was recreated. Drop such an entry instead, so the song stays gone.
+    val (onDisk, ghosts) = completed.partition(::downloadIsOnDisk)
+    ghosts.forEach { download ->
+      val mediaId = download.request.id
+      runCatching { downloadManager.removeDownload(mediaId) }
+      runCatching { downloadCache.removeResource(mediaId) }
+      database.updateDownloadedInfo(mediaId, false, null)
+      completedIds.remove(mediaId)
+      timber.log.Timber.d("removed a download the index only remembered: %s", mediaId)
+    }
+
+    onDisk.forEach { download ->
       val mediaId = download.request.id
       // One song that cannot be repaired must not stop the rest: each one is isolated here.
       try {

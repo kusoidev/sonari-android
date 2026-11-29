@@ -78,6 +78,7 @@ import app.music.backend.sonari.constants.ExportingSongIdsKey
 import app.music.backend.sonari.constants.ListItemHeight
 import app.music.backend.sonari.constants.VarispeedKey
 import app.music.backend.sonari.ui.menu.SpeedDialog
+import app.music.backend.sonari.ui.player.PlaybackEffectsDialog
 import app.music.backend.sonari.extensions.toggleRepeatMode
 import app.music.backend.sonari.models.MediaMetadata
 import app.music.backend.sonari.models.toMediaMetadata
@@ -209,6 +210,7 @@ fun OldPlayerMenu(
   var showListenTogetherDialog by rememberSaveable { mutableStateOf(false) }
   var showSelectArtistDialog by rememberSaveable { mutableStateOf(false) }
   var showPitchTempoDialog by rememberSaveable { mutableStateOf(false) }
+  var showPlaybackEffectsDialog by rememberSaveable { mutableStateOf(false) }
   var refetchIconDegree by remember { mutableFloatStateOf(0f) }
   val cacheViewModel = hiltViewModel<CachePlaylistViewModel>()
   val rotationAnimation by
@@ -432,6 +434,10 @@ fun OldPlayerMenu(
 
   if (showPitchTempoDialog) {
     TempoPitchDialog(onDismiss = { showPitchTempoDialog = false })
+  }
+
+  if (showPlaybackEffectsDialog) {
+    PlaybackEffectsDialog(onDismiss = { showPlaybackEffectsDialog = false })
   }
 
   if (isCasting && castDeviceName != null) {
@@ -963,6 +969,21 @@ fun OldPlayerMenu(
                   navController.navigate("equalizer")
                   onDismiss()
                 }
+              )
+            )
+
+            add(
+              Material3MenuItemData(
+                title = { Text(text = "Speed & reverb") },
+                description = { Text(text = "Slow it down, speed it up, put a room behind it") },
+                icon = {
+                  Icon(
+                    painter = painterResource(R.drawable.speed),
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp)
+                  )
+                },
+                onClick = { showPlaybackEffectsDialog = true }
               )
             )
 

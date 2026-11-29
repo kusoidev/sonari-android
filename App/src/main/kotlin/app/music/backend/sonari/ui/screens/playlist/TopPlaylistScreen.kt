@@ -227,12 +227,7 @@ fun TopPlaylistScreen(
           onClick = {
             showRemoveDownloadDialog = false
             songs!!.forEach { song ->
-              DownloadService.sendRemoveDownload(
-                context,
-                ExoDownloadService::class.java,
-                song.song.id,
-                false,
-              )
+              downloadUtil.removeDownload(song.song.id)
             }
           },
         ) {
@@ -661,12 +656,7 @@ private fun TopPlaylistHeader(
                     onShowRemoveDownloadDialog()
                   } else {
                     songs.forEach { song ->
-                      DownloadService.sendRemoveDownload(
-                        context,
-                        ExoDownloadService::class.java,
-                        song.id,
-                        false,
-                      )
+                      downloadUtil.removeDownload(song.id)
                     }
                   }
                 },

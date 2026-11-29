@@ -396,12 +396,7 @@ fun YouTubeAlbumMenu(
                   },
                   onClick = {
                     album?.songs?.forEach { song ->
-                      DownloadService.sendRemoveDownload(
-                        context,
-                        ExoDownloadService::class.java,
-                        song.id,
-                        false,
-                      )
+                      downloadUtil.removeDownload(song.id)
                     }
                   }
                 )
@@ -415,12 +410,7 @@ fun YouTubeAlbumMenu(
                   },
                   onClick = {
                     album?.songs?.forEach { song ->
-                      DownloadService.sendRemoveDownload(
-                        context,
-                        ExoDownloadService::class.java,
-                        song.id,
-                        false,
-                      )
+                      downloadUtil.removeDownload(song.id)
                     }
                   }
                 )

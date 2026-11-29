@@ -307,31 +307,21 @@ fun MetroLyricsLine(
       )
     }
 
-    if (subText != null) {
+    // One line under the sung one: the translation when there is one, the romanized text otherwise.
+    val translatedText by entry.translatedTextFlow.collectAsState()
+    val underText = if (showTranslated) translatedText else subText
+    if (underText != null) {
       Text(
-        text = subText,
-        fontSize = 18.sp,
-        color = baseLineColor.copy(alpha = 0.6f),
+        text = underText,
+        fontSize = if (showTranslated) 16.sp else 18.sp,
+        color =
+          if (showTranslated) expressiveAccent.copy(alpha = 0.8f)
+          else baseLineColor.copy(alpha = 0.6f),
         textAlign = agentTextAlign,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 2.dp).fillMaxWidth(),
+        fontWeight = if (showTranslated) FontWeight.Medium else FontWeight.SemiBold,
+        modifier = Modifier.padding(top = if (showTranslated) 4.dp else 2.dp).fillMaxWidth(),
         lineHeight = (18 * lyricsLineSpacing.coerceAtMost(1.3f)).sp
       )
-    }
-
-    if (showTranslated) {
-      val translatedText by entry.translatedTextFlow.collectAsState()
-      translatedText?.let { translated ->
-        Text(
-          text = translated,
-          fontSize = 16.sp,
-          color = expressiveAccent.copy(alpha = 0.8f),
-          textAlign = agentTextAlign,
-          fontWeight = FontWeight.Medium,
-          modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
-          lineHeight = (16 * lyricsLineSpacing.coerceAtMost(1.3f)).sp
-        )
-      }
     }
   }
 }
