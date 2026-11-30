@@ -136,6 +136,8 @@ import app.music.backend.sonari.extensions.metadata
 import app.music.backend.sonari.extensions.move
 import app.music.backend.sonari.extensions.toggleRepeatMode
 import app.music.backend.sonari.models.MediaMetadata
+import app.music.backend.sonari.playback.PlaybackEffect
+import app.music.backend.sonari.playback.PlaybackEffectStore
 import app.music.backend.sonari.ui.component.ActionBanner
 import app.music.backend.sonari.ui.component.ActionPromptDialog
 import app.music.backend.sonari.ui.component.BottomSheet
@@ -315,6 +317,16 @@ fun Queue(
   var showCommentSheet by rememberSaveable { mutableStateOf(false) }
   var showClearQueueDialog by rememberSaveable { mutableStateOf(false) }
 
+  // The speed and reverb of the song that is playing, behind the icon in the row at the bottom. The
+  // icon lights up while the song is set to anything but how it was recorded, and is read back after
+  // the panel closes so the row follows what was set in it.
+  var showPlaybackEffectsDialog by remember { mutableStateOf(false) }
+  var songEffect by remember { mutableStateOf(PlaybackEffect.Default) }
+
+  LaunchedEffect(mediaMetadata?.id, showPlaybackEffectsDialog) {
+    songEffect = PlaybackEffectStore.effectOf(context, mediaMetadata?.id)
+  }
+
   LaunchedEffect(sleepTimerEnabled) {
     if (sleepTimerEnabled) {
       while (isActive) {
@@ -459,6 +471,21 @@ fun Queue(
             playerBackground = playerBackground
           )
 
+          // Speed & reverb, one tap away instead of three: the same panel the menu opens, for the
+          // song that is playing, and lit while that song is slowed, sped up or put in a room.
+          PlayerQueueButton(
+            icon = R.drawable.speed,
+            onClick = { showPlaybackEffectsDialog = true },
+            isActive = !songEffect.isDefault,
+            shape = middleShape,
+            modifier = Modifier.size(buttonSize),
+            textButtonColor = textButtonColor,
+            iconButtonColor = iconButtonColor,
+            iconSize = iconSize,
+            textBackgroundColor = TextBackgroundColor,
+            playerBackground = playerBackground
+          )
+
           Spacer(modifier = Modifier.weight(1f))
 
           Box(
@@ -487,6 +514,10 @@ fun Queue(
               modifier = Modifier.size(iconSize),
               tint = iconButtonColor
             )
+          }
+
+          if (showPlaybackEffectsDialog) {
+            PlaybackEffectsDialog(onDismiss = { showPlaybackEffectsDialog = false })
           }
         }
       } else {

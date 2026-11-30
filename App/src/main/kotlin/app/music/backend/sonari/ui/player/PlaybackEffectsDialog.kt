@@ -1,7 +1,9 @@
 package app.music.backend.sonari.ui.player
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +19,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +32,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -219,6 +224,17 @@ fun PlaybackEffectsDialog(onDismiss: () -> Unit) {
           Switch(
             checked = effect.pitchFollowsSpeed,
             onCheckedChange = { update(effect.copy(pitchFollowsSpeed = it)) },
+            // A white knob in both states: the theme's own knob is drawn in the colour that reads on
+            // the track, and on this dark panel that came out as a dark circle on a dark track.
+            colors =
+              SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                checkedBorderColor = Color.Transparent,
+                uncheckedThumbColor = Color.White,
+                uncheckedTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
+                uncheckedBorderColor = Color.Transparent,
+              ),
           )
         }
 
@@ -308,11 +324,47 @@ private fun LabelledSlider(
         color = MaterialTheme.colorScheme.primary,
       )
     }
-    Slider(
-      value = value,
-      onValueChange = onValueChange,
-      valueRange = valueRange,
-      steps = steps,
-    )
+    // The tick marks stand along the track only while a finger is on it: a slider that is sitting
+    // there is a line, not a row of dots. They are drawn here rather than left to the slider, whose
+    // own marks belong to the track for as long as it exists.
+    var dragging by remember { mutableStateOf(false) }
+    val interval = (valueRange.endInclusive - valueRange.start) / (steps + 1)
+    val tickColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+      Slider(
+        value = value,
+        onValueChange = { raw ->
+          dragging = true
+          // The slider itself is continuous; the steps are what a dragged value snaps to, exactly
+          // where the ticks stand.
+          val stepped =
+            valueRange.start + (kotlin.math.round((raw - valueRange.start) / interval) * interval)
+          onValueChange(stepped.coerceIn(valueRange.start, valueRange.endInclusive))
+        },
+        onValueChangeFinished = { dragging = false },
+        valueRange = valueRange,
+        steps = 0,
+      )
+
+      if (dragging) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+          val endInset = 10.dp.toPx()
+          val span = size.width - endInset * 2f
+          if (span <= 0f) return@Canvas
+          val stepWidth = span / (steps + 1)
+          val fraction =
+            ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start))
+              .coerceIn(0f, 1f)
+          val centerY = size.height / 2f
+          // From the first tick ahead of the thumb to the end of the track.
+          var x = endInset + stepWidth * (kotlin.math.floor(fraction * (steps + 1)) + 1f)
+          while (x < size.width - endInset - 1f) {
+            drawCircle(color = tickColor, radius = 1.5.dp.toPx(), center = Offset(x, centerY))
+            x += stepWidth
+          }
+        }
+      }
+    }
   }
 }
