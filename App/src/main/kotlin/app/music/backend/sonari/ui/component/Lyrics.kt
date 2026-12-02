@@ -678,6 +678,10 @@ fun Lyrics(
   LaunchedEffect(ripple) { ripple.run() }
 
   suspend fun performSmoothPageScroll(targetIndex: Int, duration: Int = 1500) {
+    // A song that was only just switched to has no line under the playhead yet, and the index stays
+    // -1 until one is found — as it does while the lyrics are being fetched again. There is nothing
+    // to scroll to then, and handing the list a -1 ends the app.
+    if (targetIndex < 0) return
     val lookUpIndex = if (isLyricsProviderShown) targetIndex + 1 else targetIndex
     val itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == lookUpIndex }
     if (itemInfo != null) {
@@ -2112,7 +2116,7 @@ fun Lyrics(
       ) {
         FilledTonalButton(
           onClick = {
-            scope.launch { performSmoothPageScroll(currentLineIndex, 1500) }
+            scope.launch { performSmoothPageScroll(currentLineIndex.coerceAtLeast(0), 1500) }
             isAutoScrollEnabled = true
           }
         ) {
