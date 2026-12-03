@@ -3656,7 +3656,15 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   }
 
   private fun isCacheOrStreamCorruptionError(error: PlaybackException): Boolean {
+    // The container is not what the player was promised as well as malformed: a stream that is not a
+    // media file at all — an error page from a link that expired or was refused, or a download that
+    // was cut short — is read as an MP4 whose first box runs to the end of memory, which the player
+    // reports as a container it does not support. Both are the same fault, and both are recovered the
+    // same way: throw the cached link and the cache away and ask for the song again.
     return error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+      error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+      error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ||
+      error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ||
       error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE ||
       error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
   }
