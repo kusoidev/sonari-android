@@ -591,6 +591,22 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
   private val songUrlCache = ConcurrentHashMap<String, ResolvedStream>()
 
+  /**
+   * Songs whose downloaded copy is not a media file. Their local bytes are what the player choked on, so
+   * the next attempt streams them instead of handing it the same bytes again.
+   */
+  private val streamsFromNetworkAfterParseError =
+    java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+  /** Drops every stream link cached for a song, whatever quality it was resolved at. */
+  private fun clearCachedStreams(mediaId: String) {
+    // The links are stored under the quality the song was resolved at, which is not always the quality
+    // the setting holds: a song resolved before a quality change keeps its old entry, and the recovery
+    // removed only the setting's key. The expired link then stayed behind, so every retry was handed
+    // the same dead link and the song ended on the failure screen whatever the retry count.
+    songUrlCache.keys.filter { it.startsWith("${mediaId}_") }.forEach { songUrlCache.remove(it) }
+  }
+
   private val bypassCacheForQualityChange = mutableSetOf<String>()
 
   private var currentMediaIdRetryCount = mutableMapOf<String, Int>()
@@ -3730,6 +3746,13 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
       isCacheOrStreamCorruptionError(error) -> {
         Timber.tag(TAG).d("Cache or stream corruption detected, clearing cache and refreshing URL")
+        if (mediaId != null && downloadCache.getCachedSpans(mediaId).isNotEmpty()) {
+          // There is a local copy of the song and it is the thing that is not a media file, or was
+          // cut short. Retrying reads the same bytes from the download cache and fails the same way,
+          // so this attempt streams the song instead; the download itself is left on disk.
+          streamsFromNetworkAfterParseError.add(mediaId)
+          Timber.tag(TAG).w("Downloaded copy of $mediaId is not playable, streaming it instead")
+        }
         handleExpiredUrlError(mediaId)
         return
       }
@@ -3788,7 +3811,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun performAggressiveCacheClear(mediaId: String) {
     Timber.tag(TAG).d("Performing aggressive cache clear for $mediaId")
 
-    songUrlCache.remove("${mediaId}_${audioQuality.name}")
+    clearCachedStreams(mediaId)
 
     try {
       playerCache.removeResource(mediaId)
@@ -3819,6 +3842,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
   private fun resetRetryCount(mediaId: String) {
     currentMediaIdRetryCount.remove(mediaId)
     recentlyFailedSongs.remove(mediaId)
+    streamsFromNetworkAfterParseError.remove(mediaId)
   }
 
   private fun markSongAsFailed(mediaId: String) {
@@ -3948,7 +3972,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
 
     incrementRetryCount(mediaId)
 
-    songUrlCache.remove("${mediaId}_${audioQuality.name}")
+    clearCachedStreams(mediaId)
     Timber.tag(TAG).d("Cleared cached URL for $mediaId")
 
     try {
@@ -4279,9 +4303,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
           ?: dbFormat?.contentLength
           ?: -1L
       val isFullyDownloaded =
-        (cachedLength > 0 && downloadCache.isCached(mediaId, 0, cachedLength)) ||
-          (dbSong?.song?.isDownloaded == true && downloadCache.getCachedSpans(mediaId).isNotEmpty()) ||
-          (downloadCache.getCachedSpans(mediaId).isNotEmpty() && (!isNetworkConnected.value || cachedLength <= 0))
+        mediaId !in streamsFromNetworkAfterParseError &&
+          ((cachedLength > 0 && downloadCache.isCached(mediaId, 0, cachedLength)) ||
+            (dbSong?.song?.isDownloaded == true && downloadCache.getCachedSpans(mediaId).isNotEmpty()) ||
+            (downloadCache.getCachedSpans(mediaId).isNotEmpty() &&
+              (!isNetworkConnected.value || cachedLength <= 0)))
 
       val activeQualityInCache =
         songUrlCache.keys
