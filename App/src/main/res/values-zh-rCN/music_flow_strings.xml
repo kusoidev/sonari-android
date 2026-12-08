@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_flow">音乐流</string>
+    <string name="music_flow_caption">滑动即可发现</string>
+    <string name="music_flow_open">打开音乐流</string>
+    <string name="music_flow_offline">您已离线。连接到互联网发现新音乐。</string>
+    <string name="music_flow_offline_banner">离线·显示下载的歌曲</string>
+    <string name="music_flow_empty">还没有什么可发现的。听几首歌或再试一次。</string>
+    <string name="music_flow_failed">无法加载建议。</string>
+    <string name="music_flow_end">您已到达此流程的末尾</string>
+    <string name="music_flow_start_over">开始一个新的流程</string>
+    <string name="music_flow_next">下一首歌</string>
+    <string name="music_flow_previous">上一首歌曲</string>
+    <string name="music_flow_unlike">删除喜欢</string>
+    <string name="music_flow_open_player">开放玩家</string>
+    <string name="music_flow_restore_queue">恢复之前的队列</string>
+    <string name="music_flow_queue_restored">之前的队列已恢复</string>
+    <string name="music_flow_queue_restore_unavailable">之前的队列不再可用</string>
+    <string name="music_flow_feedback">反馈</string>
+    <string name="music_flow_not_interested">不感兴趣</string>
+    <string name="music_flow_never_recommend">再也不会推荐</string>
+    <string name="music_flow_less_like_this">少这样的</string>
+    <string name="music_flow_feedback_saved">谢谢，流量会调整</string>
+    <string name="music_flow_blocked_casting">Music Flow 无法在投射时切换歌曲</string>
+    <string name="music_flow_blocked_listen_together">只有主持人可以更改 Listen Together 中的歌曲</string>
+    <string name="music_flow_external">从另一个队列播放·点击播放即可在此处收听</string>
+    <string name="music_flow_playback_error">这首歌无法播放</string>
+    <string name="music_flow_skip">跳过</string>
+    <string name="music_flow_buffering">加载歌曲</string>
+    <string name="music_flow_settings_description">垂直滑动发现</string>
+    <string name="music_flow_enable">显示音乐流程</string>
+    <string name="music_flow_enable_description">将 Music Flow 快捷方式添加到主页</string>
+    <string name="music_flow_autoplay">自动播放</string>
+    <string name="music_flow_autoplay_description">显示歌曲后立即开始播放</string>
+    <string name="music_flow_auto_next">自动前进</string>
+    <string name="music_flow_auto_next_description">完成后移至下一首歌曲</string>
+    <string name="music_flow_animated_background">动画背景</string>
+    <string name="music_flow_animated_background_description">显示可用的 Canvas 循环。关闭数据保护程序</string>
+    <string name="music_flow_lyrics">歌词预览</string>
+    <string name="music_flow_lyrics_description">显示每首歌曲的当前歌词行</string>
+    <string name="music_flow_cellular_prefetch">在移动数据上预加载艺术品</string>
+    <string name="music_flow_cellular_prefetch_description">仅预加载艺术作品和歌曲详细信息，从不预加载音频</string>
+    <string name="music_flow_hide_recent">隐藏最近玩过的游戏</string>
+    <string name="music_flow_hide_recent_description">跳过您最近播放的歌曲</string>
+</resources>

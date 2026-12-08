@@ -1078,4 +1078,16 @@
     <string name="legacy_icon">Ancienne icône</string>
     <string name="legacy_icon_desc">Restaurer l\'icône originale de l\'application</string>
     <string name="clear_queue_confirm">Êtes-vous sûr de vouloir vider les morceaux à venir de la file d\'attente ?</string>
+    <string name="download_on_play">Télécharger en streaming</string>
+    <string name="download_on_play_desc">Enregistrez chaque chanson que vous jouez afin que le streaming la télécharge également. Désactivez cette option pour diffuser uniquement.</string>
+    <string name="export_music_library">Musique/Sonari dans la bibliothèque musicale de votre téléphone</string>
+    <string name="export_saved_title">Enregistré dans votre bibliothèque musicale</string>
+    <string name="sonari_bloom">Sonari Bloom (Lettre par lettre)</string>
+    <string name="decryption_library">Bibliothèque de décryptage</string>
+    <string name="decryption_library_newpipe">NewPipe Extractor (Officiel)</string>
+    <string name="decryption_library_newpipe_desc">Bibliothèque officielle TeamNewPipe. Le plus à jour avec les modifications YouTube. Recommandé par défaut. Retour automatique à l\'API PipePipe en cas d\'échec.</string>
+    <string name="decryption_library_pipepipe_api">API PipePipe</string>
+    <string name="decryption_library_pipepipe_api_desc">Décryptage basé sur l\'API à l\'aide de MetroExtractor. Plus rapide mais dépend d\'une API externe. Retour automatique à NewPipe en cas d\'échec.</string>
+    <string name="ai_api_key_required_hint">Ajoutez une clé API dans Paramètres → AI Hub</string>
+    <string name="ai_provider_google_help">Pas de compte ni de clé : le propre point de terminaison de traduction de Google</string>
 </resources>

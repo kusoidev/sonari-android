@@ -117,7 +117,7 @@ fun PlaylistMenu(
 
   val editable: Boolean = playlist.playlist.isEditable == true
 
-  val (enableExportAsMp3) = rememberPreference(key = EnableExportAsMp3Key, defaultValue = false)
+  val (enableExportAsMp3) = rememberPreference(key = EnableExportAsMp3Key, defaultValue = true)
   val (exportDirectoryUri) = rememberPreference(key = ExportDirectoryUriKey, defaultValue = "")
   val (exportingSongIds) = rememberPreference(key = ExportingSongIdsKey, defaultValue = "")
   val (exportedSongIds) = rememberPreference(key = ExportedSongIdsKey, defaultValue = "")
@@ -140,25 +140,16 @@ fun PlaylistMenu(
         androidx.compose.material3.Button(
           onClick = {
             showReExportDialog = false
-            if (exportDirectoryUri.isBlank()) {
-              android.widget.Toast.makeText(
-                  context,
-                  R.string.export_directory_not_set,
-                  android.widget.Toast.LENGTH_SHORT
-                )
-                .show()
-            } else {
-              songs.forEach { song ->
-                AudioExportService.start(
-                  context = context,
-                  songId = song.id,
-                  songTitle = song.song.title,
-                  songArtist = song.artists.joinToString { it.name },
-                  songAlbum = song.album?.title ?: "",
-                  artworkUrl = song.song.thumbnailUrl ?: "",
-                  targetDirectoryUri = exportDirectoryUri,
-                )
-              }
+            songs.forEach { song ->
+              AudioExportService.start(
+                context = context,
+                songId = song.id,
+                songTitle = song.song.title,
+                songArtist = song.artists.joinToString { it.name },
+                songAlbum = song.album?.title ?: "",
+                artworkUrl = song.song.thumbnailUrl ?: "",
+                targetDirectoryUri = exportDirectoryUri,
+              )
             }
           }
         ) {
@@ -644,25 +635,16 @@ fun PlaylistMenu(
                         )
                       },
                       onClick = {
-                        if (exportDirectoryUri.isBlank()) {
-                          android.widget.Toast.makeText(
-                              context,
-                              R.string.export_directory_not_set,
-                              android.widget.Toast.LENGTH_SHORT
-                            )
-                            .show()
-                        } else {
-                          songs.forEach { song ->
-                            AudioExportService.start(
-                              context = context,
-                              songId = song.id,
-                              songTitle = song.song.title,
-                              songArtist = song.artists.joinToString { it.name },
-                              songAlbum = song.album?.title ?: "",
-                              artworkUrl = song.song.thumbnailUrl ?: "",
-                              targetDirectoryUri = exportDirectoryUri,
-                            )
-                          }
+                        songs.forEach { song ->
+                          AudioExportService.start(
+                            context = context,
+                            songId = song.id,
+                            songTitle = song.song.title,
+                            songArtist = song.artists.joinToString { it.name },
+                            songAlbum = song.album?.title ?: "",
+                            artworkUrl = song.song.thumbnailUrl ?: "",
+                            targetDirectoryUri = exportDirectoryUri,
+                          )
                         }
                       }
                     )

@@ -72,6 +72,7 @@ import app.music.backend.sonari.extensions.toMediaItem
 import app.music.backend.sonari.models.MediaMetadata
 import app.music.backend.sonari.models.toMediaMetadata
 import app.music.backend.sonari.models.toSongEntity
+import app.music.backend.sonari.playback.DeletedSongs
 import app.music.backend.sonari.playback.ExoDownloadService
 import app.music.backend.sonari.playback.queues.YouTubeQueue
 import app.music.backend.sonari.ui.component.ListDialog
@@ -115,7 +116,7 @@ fun YouTubeSongMenu(
     }
   }
 
-  val (enableExportAsMp3) = rememberPreference(key = EnableExportAsMp3Key, defaultValue = false)
+  val (enableExportAsMp3) = rememberPreference(key = EnableExportAsMp3Key, defaultValue = true)
   val (exportDirectoryUri) = rememberPreference(key = ExportDirectoryUriKey, defaultValue = "")
   val (exportingSongIds) = rememberPreference(key = ExportingSongIdsKey, defaultValue = "")
   val (exportedSongIds) = rememberPreference(key = ExportedSongIdsKey, defaultValue = "")
@@ -136,26 +137,16 @@ fun YouTubeSongMenu(
         androidx.compose.material3.Button(
           onClick = {
             showReExportDialog = false
-            if (exportDirectoryUri.isBlank()) {
-              android.widget.Toast.makeText(
-                  context,
-                  context.getString(R.string.export_directory_not_set),
-                  android.widget.Toast.LENGTH_SHORT
-                )
-                .show()
-              onDismiss()
-            } else {
-              onDismiss()
-              app.music.backend.sonari.playback.AudioExportService.start(
-                context = context,
-                songId = song.id,
-                songTitle = song.title,
-                songArtist = artists.joinToString(", ") { it.name },
-                songAlbum = song.album?.name ?: "",
-                artworkUrl = song.thumbnail,
-                targetDirectoryUri = exportDirectoryUri
-              )
-            }
+            onDismiss()
+            app.music.backend.sonari.playback.AudioExportService.start(
+              context = context,
+              songId = song.id,
+              songTitle = song.title,
+              songArtist = artists.joinToString(", ") { it.name },
+              songAlbum = song.album?.name ?: "",
+              artworkUrl = song.thumbnail,
+              targetDirectoryUri = exportDirectoryUri
+            )
           }
         ) {
           androidx.compose.material3.Text("Yes")
@@ -499,6 +490,9 @@ fun YouTubeSongMenu(
                   if (isInLibrary) {
                     database.query { inLibrary(song.id, null) }
                   } else {
+                    // Adding it to the library is the user putting it back, so the mark a
+                    // delete left is lifted before its row is written again.
+                    DeletedSongs.clearBlocking(database, song.id)
                     database.transaction {
                       insert(song.toMediaMetadata())
                       inLibrary(song.id, LocalDateTime.now())
@@ -563,6 +557,7 @@ fun YouTubeSongMenu(
                     )
                   },
                   onClick = {
+                    DeletedSongs.clearBlocking(database, song.id)
                     database.transaction { insert(song.toMediaMetadata()) }
                     val downloadRequest =
                       DownloadRequest.Builder(song.id, song.id.toUri())
@@ -620,26 +615,16 @@ fun YouTubeSongMenu(
                       )
                     },
                     onClick = {
-                      if (exportDirectoryUri.isBlank()) {
-                        android.widget.Toast.makeText(
-                            context,
-                            context.getString(R.string.export_directory_not_set),
-                            android.widget.Toast.LENGTH_SHORT
-                          )
-                          .show()
-                        onDismiss()
-                      } else {
-                        onDismiss()
-                        app.music.backend.sonari.playback.AudioExportService.start(
-                          context = context,
-                          songId = song.id,
-                          songTitle = song.title,
-                          songArtist = artists.joinToString(", ") { it.name },
-                          songAlbum = song.album?.name ?: "",
-                          artworkUrl = song.thumbnail,
-                          targetDirectoryUri = exportDirectoryUri
-                        )
-                      }
+                      onDismiss()
+                      app.music.backend.sonari.playback.AudioExportService.start(
+                        context = context,
+                        songId = song.id,
+                        songTitle = song.title,
+                        songArtist = artists.joinToString(", ") { it.name },
+                        songAlbum = song.album?.name ?: "",
+                        artworkUrl = song.thumbnail,
+                        targetDirectoryUri = exportDirectoryUri
+                      )
                     }
                   )
               }

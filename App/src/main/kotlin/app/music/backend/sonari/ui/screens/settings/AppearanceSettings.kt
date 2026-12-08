@@ -579,6 +579,7 @@ fun AppearanceSettings(
           LibraryFilter.LOCAL -> stringResource(R.string.filter_local)
           LibraryFilter.SPOTIFY -> "Spotify"
           LibraryFilter.PODCASTS -> stringResource(R.string.filter_podcasts)
+          LibraryFilter.VIDEOS -> stringResource(R.string.filter_videos)
         }
       }
     )
@@ -1613,6 +1614,7 @@ fun AppearanceSettings(
                   LibraryFilter.LOCAL -> stringResource(R.string.filter_local)
                   LibraryFilter.SPOTIFY -> "Spotify"
                   LibraryFilter.PODCASTS -> stringResource(R.string.filter_podcasts)
+                  LibraryFilter.VIDEOS -> stringResource(R.string.filter_videos)
                 }
               )
             },

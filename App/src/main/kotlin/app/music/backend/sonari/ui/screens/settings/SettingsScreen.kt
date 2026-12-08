@@ -88,6 +88,10 @@ fun SettingsScreen(
   val discordText = stringResource(R.string.discord_join_title)
   val discordDesc = stringResource(R.string.discord_join_desc)
 
+  // Where a bug is handed over instead of described: the last lines the app wrote, as a file.
+  val logsText = stringResource(R.string.logs_title)
+  val logsDesc = stringResource(R.string.setting_desc_logs)
+
   val scrollState = rememberScrollState()
   Column(
     Modifier.windowInsetsPadding(
@@ -260,6 +264,19 @@ fun SettingsScreen(
             title = { Text(discordText) },
             description = { Text(discordDesc) },
             onClick = { uriHandler.openUri(CommunityLinks.DISCORD_INVITE) }
+          )
+        )
+      }
+      if (
+        logsText.lowercase().contains(searchLower) || logsDesc.lowercase().contains(searchLower)
+      ) {
+        add(
+          Material3SettingsItem(
+            isHighlighted = (highlightKey == logsText),
+            icon = painterResource(R.drawable.bug_report),
+            title = { Text(logsText) },
+            description = { Text(logsDesc) },
+            onClick = { navController.navigate("settings/logs") }
           )
         )
       }

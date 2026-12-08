@@ -193,7 +193,7 @@ fun PlayerMenu(
 
   var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
 
-  val (enableExportAsMp3) = rememberPreference(key = EnableExportAsMp3Key, defaultValue = false)
+  val (enableExportAsMp3) = rememberPreference(key = EnableExportAsMp3Key, defaultValue = true)
   val (exportDirectoryUri) = rememberPreference(key = ExportDirectoryUriKey, defaultValue = "")
   val (exportingSongIds) = rememberPreference(key = ExportingSongIdsKey, defaultValue = "")
   val (exportedSongIds) = rememberPreference(key = ExportedSongIdsKey, defaultValue = "")
@@ -234,26 +234,16 @@ fun PlayerMenu(
         androidx.compose.material3.Button(
           onClick = {
             showReExportDialog = false
-            if (exportDirectoryUri.isBlank()) {
-              android.widget.Toast.makeText(
-                  context,
-                  context.getString(R.string.export_directory_not_set),
-                  android.widget.Toast.LENGTH_SHORT
-                )
-                .show()
-              onDismiss()
-            } else {
-              onDismiss()
-              app.music.backend.sonari.playback.AudioExportService.start(
-                context = context,
-                songId = mediaMetadata.id,
-                songTitle = mediaMetadata.title,
-                songArtist = artists.joinToString(", ") { it.name },
-                songAlbum = mediaMetadata.album?.title ?: "",
-                artworkUrl = mediaMetadata.thumbnailUrl ?: "",
-                targetDirectoryUri = exportDirectoryUri
-              )
-            }
+            onDismiss()
+            app.music.backend.sonari.playback.AudioExportService.start(
+              context = context,
+              songId = mediaMetadata.id,
+              songTitle = mediaMetadata.title,
+              songArtist = artists.joinToString(", ") { it.name },
+              songAlbum = mediaMetadata.album?.title ?: "",
+              artworkUrl = mediaMetadata.thumbnailUrl ?: "",
+              targetDirectoryUri = exportDirectoryUri
+            )
           }
         ) {
           androidx.compose.material3.Text("Yes")
@@ -931,26 +921,16 @@ fun PlayerMenu(
                       )
                     },
                     onClick = {
-                      if (exportDirectoryUri.isBlank()) {
-                        android.widget.Toast.makeText(
-                            context,
-                            context.getString(R.string.export_directory_not_set),
-                            android.widget.Toast.LENGTH_SHORT
-                          )
-                          .show()
-                        onDismiss()
-                      } else {
-                        onDismiss()
-                        app.music.backend.sonari.playback.AudioExportService.start(
-                          context = context,
-                          songId = mediaMetadata.id,
-                          songTitle = mediaMetadata.title,
-                          songArtist = artists.joinToString(", ") { it.name },
-                          songAlbum = mediaMetadata.album?.title ?: "",
-                          artworkUrl = mediaMetadata.thumbnailUrl ?: "",
-                          targetDirectoryUri = exportDirectoryUri
-                        )
-                      }
+                      onDismiss()
+                      app.music.backend.sonari.playback.AudioExportService.start(
+                        context = context,
+                        songId = mediaMetadata.id,
+                        songTitle = mediaMetadata.title,
+                        songArtist = artists.joinToString(", ") { it.name },
+                        songAlbum = mediaMetadata.album?.title ?: "",
+                        artworkUrl = mediaMetadata.thumbnailUrl ?: "",
+                        targetDirectoryUri = exportDirectoryUri
+                      )
                     }
                   )
               }

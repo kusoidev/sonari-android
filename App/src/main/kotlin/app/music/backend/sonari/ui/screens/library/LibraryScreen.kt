@@ -96,6 +96,7 @@ fun LibraryScreen(navController: NavController) {
             listOf(
               LibraryFilter.PLAYLISTS to stringResource(R.string.filter_playlists),
               LibraryFilter.SONGS to stringResource(R.string.filter_songs),
+              LibraryFilter.VIDEOS to stringResource(R.string.filter_videos),
               LibraryFilter.ARTISTS to stringResource(R.string.filter_artists),
             ),
           currentValue = filterType,
@@ -182,6 +183,11 @@ fun LibraryScreen(navController: NavController) {
       when (filterType) {
         LibraryFilter.LIBRARY -> LibraryHomeScreen(navController, filterContent)
         LibraryFilter.PLAYLISTS -> LibraryPlaylistsScreen(navController, filterContent)
+        LibraryFilter.VIDEOS ->
+          LibraryVideosScreen(
+            navController,
+            { filterType = LibraryFilter.LIBRARY },
+          )
         LibraryFilter.SONGS ->
           LibrarySongsScreen(
             navController,

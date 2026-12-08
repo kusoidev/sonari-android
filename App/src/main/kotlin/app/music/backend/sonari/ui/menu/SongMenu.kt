@@ -25,6 +25,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,8 +81,11 @@ import app.music.backend.sonari.db.entities.Song
 import app.music.backend.sonari.db.entities.SpeedDialItem
 import app.music.backend.sonari.extensions.toMediaItem
 import app.music.backend.sonari.models.toMediaMetadata
+import app.music.backend.sonari.playback.DeletedSongs
 import app.music.backend.sonari.playback.ExoDownloadService
+import app.music.backend.sonari.playback.MusicService
 import app.music.backend.sonari.playback.queues.YouTubeQueue
+import app.music.backend.sonari.ui.component.DefaultDialog
 import app.music.backend.sonari.ui.component.HeartBurstIcon
 import app.music.backend.sonari.ui.component.ListDialog
 import app.music.backend.sonari.ui.component.LocalBottomSheetPageState
@@ -119,7 +124,7 @@ fun SongMenu(
   val listenTogetherManager = LocalListenTogetherManager.current
   val scope = rememberCoroutineScope()
 
-  val (enableExportAsMp3) = rememberPreference(key = EnableExportAsMp3Key, defaultValue = false)
+  val (enableExportAsMp3) = rememberPreference(key = EnableExportAsMp3Key, defaultValue = true)
   val (exportDirectoryUri) = rememberPreference(key = ExportDirectoryUriKey, defaultValue = "")
   val (exportingSongIds) = rememberPreference(key = ExportingSongIdsKey, defaultValue = "")
   val (exportedSongIds) = rememberPreference(key = ExportedSongIdsKey, defaultValue = "")
@@ -149,26 +154,16 @@ fun SongMenu(
         androidx.compose.material3.Button(
           onClick = {
             showReExportDialog = false
-            if (exportDirectoryUri.isBlank()) {
-              android.widget.Toast.makeText(
-                  context,
-                  context.getString(R.string.export_directory_not_set),
-                  android.widget.Toast.LENGTH_SHORT
-                )
-                .show()
-              onDismiss()
-            } else {
-              onDismiss()
-              app.music.backend.sonari.playback.AudioExportService.start(
-                context = context,
-                songId = song.id,
-                songTitle = song.song.title,
-                songArtist = song.artists.joinToString(", ") { it.name },
-                songAlbum = song.song.albumName ?: "",
-                artworkUrl = song.thumbnailUrl ?: "",
-                targetDirectoryUri = exportDirectoryUri
-              )
-            }
+            onDismiss()
+            app.music.backend.sonari.playback.AudioExportService.start(
+              context = context,
+              songId = song.id,
+              songTitle = song.song.title,
+              songArtist = song.artists.joinToString(", ") { it.name },
+              songAlbum = song.song.albumName ?: "",
+              artworkUrl = song.thumbnailUrl ?: "",
+              targetDirectoryUri = exportDirectoryUri
+            )
           }
         ) {
           androidx.compose.material3.Text("Yes")
@@ -215,6 +210,8 @@ fun SongMenu(
 
   var showEditDialog by rememberSaveable { mutableStateOf(false) }
 
+  var showDeleteSongDialog by rememberSaveable { mutableStateOf(false) }
+
   val TextFieldValueSaver: Saver<TextFieldValue, *> =
     Saver(save = { it.text }, restore = { text -> TextFieldValue(text, TextRange(text.length)) })
 
@@ -258,6 +255,59 @@ fun SongMenu(
         }
       },
       onDismiss = { showEditDialog = false }
+    )
+  }
+
+  if (showDeleteSongDialog) {
+    DefaultDialog(
+      onDismiss = { showDeleteSongDialog = false },
+      icon = { Icon(painter = painterResource(R.drawable.delete), contentDescription = null) },
+      title = { Text(text = stringResource(R.string.delete)) },
+      content = {
+        Text(
+          text = stringResource(R.string.delete_song_confirm, song.song.title),
+          style = MaterialTheme.typography.bodyLarge,
+          modifier = Modifier.padding(horizontal = 18.dp),
+        )
+      },
+      buttons = {
+        TextButton(onClick = { showDeleteSongDialog = false }) {
+          Text(text = stringResource(android.R.string.cancel))
+        }
+        TextButton(
+          onClick = {
+            showDeleteSongDialog = false
+            onDismiss()
+            coroutineScope.launch(Dispatchers.IO) {
+              // The song and the mark that keeps it out go in one transaction, before anything
+              // re-syncs the library from the download index and could put it back.
+              database.query { deleteSongPermanently(song.id) }
+              // The download goes with the song: an index entry left behind is what put a
+              // deleted song back into the library in the first place.
+              downloadUtil.removeDownload(song.id)
+              runCatching {
+                context.startService(
+                  Intent(context, MusicService::class.java).apply {
+                    action = "app.music.backend.sonari.ACTION_CLEAR_SONG_CACHE"
+                    putExtra("songId", song.id)
+                  }
+                )
+              }
+              withContext(Dispatchers.Main) {
+                val player = playerConnection.player
+                for (index in player.mediaItemCount - 1 downTo 0) {
+                  if (player.getMediaItemAt(index).mediaId == song.id) {
+                    player.removeMediaItem(index)
+                  }
+                }
+              }
+            }
+            Toast.makeText(context, R.string.deleted_song, Toast.LENGTH_SHORT).show()
+          }
+        ) {
+          Text(text = stringResource(R.string.delete))
+        }
+      },
     )
   }
 
@@ -583,6 +633,9 @@ fun SongMenu(
 
                   token?.let { coroutineScope.launch { YouTube.feedback(listOf(it)) } }
 
+                  // Adding it back to the library un-deletes it, so playing it can keep its row again.
+                  DeletedSongs.clearBlocking(database, song.id)
+
                   database.query { update(song.song.toggleLibrary()) }
                 }
               )
@@ -778,6 +831,7 @@ fun SongMenu(
                       )
                     },
                     onClick = {
+                      DeletedSongs.clearBlocking(database, song.id)
                       database.transaction { insert(song.song) }
                       val downloadRequest =
                         DownloadRequest.Builder(song.id, song.id.toUri())
@@ -843,26 +897,16 @@ fun SongMenu(
                       )
                     },
                     onClick = {
-                      if (exportDirectoryUri.isBlank()) {
-                        android.widget.Toast.makeText(
-                            context,
-                            context.getString(R.string.export_directory_not_set),
-                            android.widget.Toast.LENGTH_SHORT
-                          )
-                          .show()
-                        onDismiss()
-                      } else {
-                        onDismiss()
-                        app.music.backend.sonari.playback.AudioExportService.start(
-                          context = context,
-                          songId = song.id,
-                          songTitle = song.song.title,
-                          songArtist = song.artists.joinToString(", ") { it.name },
-                          songAlbum = song.song.albumName ?: "",
-                          artworkUrl = song.thumbnailUrl ?: "",
-                          targetDirectoryUri = exportDirectoryUri
-                        )
-                      }
+                      onDismiss()
+                      app.music.backend.sonari.playback.AudioExportService.start(
+                        context = context,
+                        songId = song.id,
+                        songTitle = song.song.title,
+                        songArtist = song.artists.joinToString(", ") { it.name },
+                        songAlbum = song.song.albumName ?: "",
+                        artworkUrl = song.thumbnailUrl ?: "",
+                        targetDirectoryUri = exportDirectoryUri
+                      )
                     }
                   )
               }
@@ -1007,6 +1051,24 @@ fun SongMenu(
               )
             )
           }
+      )
+    }
+
+    item { Spacer(modifier = Modifier.height(12.dp)) }
+
+    item {
+      Material3MenuGroup(
+        items =
+          listOf(
+            Material3MenuItemData(
+              title = { Text(text = stringResource(R.string.delete)) },
+              description = { Text(text = stringResource(R.string.delete_desc)) },
+              icon = {
+                Icon(painter = painterResource(R.drawable.delete), contentDescription = null)
+              },
+              onClick = { showDeleteSongDialog = true }
+            )
+          )
       )
     }
   }

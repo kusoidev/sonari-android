@@ -202,7 +202,11 @@ constructor(
               dateDownload = existingSong?.dateDownload,
               isLocal = true,
             )
-          if (existingSong != null) update(scannedSong) else insert(scannedSong)
+          // A local song the user deleted is not put back by the next scan: the file is still
+          // on the phone, but the library is what the user asked it to be.
+          if (!isSongDeleted(track.id)) {
+            if (existingSong != null) update(scannedSong) else insert(scannedSong)
+          }
           upsert(
             FormatEntity(
               id = track.id,

@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,11 +76,15 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
+import app.music.backend.sonari.ui.player.VideoPlayerBus
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import app.music.backend.sonari.innertube.YouTube
+import app.music.backend.sonari.playback.VideoDownloadService
+import app.music.backend.sonari.playback.VideoDownloadStatus
+import app.music.backend.sonari.playback.VideoDownloads
 import app.music.backend.sonari.LocalPlayerConnection
 import app.music.backend.sonari.R
 import app.music.backend.sonari.podcast.PodcastVideoProvider
@@ -132,29 +139,55 @@ private fun buildMediaSource(
   return MergingMediaSource(videoSource, audioSource)
 }
 
+/**
+ * Plays a video with its picture.
+ *
+ * A podcast episode has one, and so has any video opened from search or from the videos in the
+ * library: [videoIdArg] names the one to play, and leaving it out plays the song that is playing,
+ * which is how the podcast screen has always opened.
+ */
 @Composable
-fun PodcastVideoScreen(navController: NavController) {
+fun PodcastVideoScreen(
+  navController: NavController,
+  videoIdArg: String? = null,
+  titleArg: String? = null,
+  authorArg: String? = null,
+) {
   val context = LocalContext.current
   val playerConnection = LocalPlayerConnection.current ?: return
   val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
   val activity = context as? Activity
 
-  val videoId = mediaMetadata?.id ?: run {
+  val videoId = videoIdArg ?: mediaMetadata?.id ?: run {
     navController.popBackStack()
     return
   }
-  val title = mediaMetadata?.title.orEmpty()
-  val author = mediaMetadata?.artists?.firstOrNull()?.name.orEmpty()
+  val title =
+    when {
+      titleArg != null -> titleArg
+      VideoPlayerBus.isPlayingVideo(videoId) && VideoPlayerBus.title.isNotBlank() ->
+        VideoPlayerBus.title
+      else -> mediaMetadata?.takeIf { it.id == videoId }?.title.orEmpty()
+    }
+  val author =
+    when {
+      authorArg != null -> authorArg
+      VideoPlayerBus.isPlayingVideo(videoId) && VideoPlayerBus.author.isNotBlank() ->
+        VideoPlayerBus.author
+      else ->
+        mediaMetadata
+          ?.takeIf { it.id == videoId }
+          ?.artists
+          ?.firstOrNull()
+          ?.name
+          .orEmpty()
+    }
   val startPositionMs = remember { playerConnection.player.currentPosition }
 
   var lastKnownPosition by remember { mutableLongStateOf(startPositionMs) }
   var isVideoReady by remember { mutableStateOf(false) }
 
-  val exoPlayer = remember {
-    ExoPlayer.Builder(context).build().apply {
-      playWhenReady = true
-    }
-  }
+  val exoPlayer = remember { VideoPlayerBus.player(context) }
 
   var isPlaying by remember { mutableStateOf(true) }
   var isBuffering by remember { mutableStateOf(true) }
@@ -162,14 +195,10 @@ fun PodcastVideoScreen(navController: NavController) {
   var duration by remember { mutableLongStateOf(0L) }
 
   fun exitVideoPlayer() {
-    val exitPos = if (exoPlayer.currentPosition > 0) exoPlayer.currentPosition else lastKnownPosition
-    val wasPlaying = isPlaying
     activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-    playerConnection.player.seekTo(exitPos)
-    if (wasPlaying) {
-      playerConnection.player.play()
-    }
-    exoPlayer.stop()
+    // Leaving does not end the video: it keeps playing in its small window, like the player
+    // of YouTube. Only closing that window, or the video ending, stops it.
+    VideoPlayerBus.minimize()
     navController.popBackStack()
   }
 
@@ -193,11 +222,18 @@ fun PodcastVideoScreen(navController: NavController) {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         windowInsetsController?.show(WindowInsetsCompat.Type.systemBars())
       }
-      if (lastKnownPosition > 0) {
-        playerConnection.player.seekTo(lastKnownPosition)
-      }
-      if (isPlaying) {
-        playerConnection.player.play()
+      // Handing back to the audio player only when the video is over: minimized, it keeps
+      // playing with its picture, and the song it took over from stays paused.
+      if (!VideoPlayerBus.minimized) {
+        if (lastKnownPosition > 0) {
+          playerConnection.player.seekTo(lastKnownPosition)
+        }
+        if (isPlaying) {
+          playerConnection.player.play()
+        }
+        if (VideoPlayerBus.videoId == videoId) {
+          VideoPlayerBus.close()
+        }
       }
     }
   }
@@ -245,7 +281,48 @@ fun PodcastVideoScreen(navController: NavController) {
   var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
   var isScrubbing by remember { mutableStateOf(false) }
   var scrubPosition by remember { mutableLongStateOf(0L) }
-  var resizeZoom by remember { mutableStateOf(false) }
+
+  // What the download of this video is doing, straight from the service. The ring is read off
+  // this state alone: a local flag once stayed set when a fast download finished before the
+  // screen ever recomposed, and the ring went on spinning after it was done.
+  val downloadState = VideoDownloads.status
+  LaunchedEffect(downloadState) {
+    when (val status = downloadState) {
+      is VideoDownloadStatus.Running -> {}
+      is VideoDownloadStatus.Waiting -> {
+        // A start that never reached the service must not ring forever: it lets go.
+        delay(10_000)
+        if (VideoDownloads.status is VideoDownloadStatus.Waiting) VideoDownloads.clear()
+      }
+      is VideoDownloadStatus.Done -> {
+        if (status.videoId == videoId) {
+          Toast.makeText(context, R.string.video_downloaded, Toast.LENGTH_LONG).show()
+        }
+        VideoDownloads.clear()
+      }
+      is VideoDownloadStatus.Failed -> {
+        if (status.videoId == videoId) {
+          Toast.makeText(
+              context,
+              context.getString(R.string.video_download_failed, status.reason),
+              Toast.LENGTH_LONG,
+            )
+            .show()
+        }
+        VideoDownloads.clear()
+      }
+      null -> {}
+    }
+  }
+
+  val isDownloading =
+    (downloadState is VideoDownloadStatus.Waiting && downloadState.videoId == videoId) ||
+      (downloadState is VideoDownloadStatus.Running && downloadState.videoId == videoId)
+  val downloadPercent =
+    (downloadState as? VideoDownloadStatus.Running)
+      ?.takeIf { it.videoId == videoId }
+      ?.percent
+      ?: 0
 
   // Manage ExoPlayer listener & release with seamless handover
   DisposableEffect(exoPlayer) {
@@ -280,7 +357,11 @@ fun PodcastVideoScreen(navController: NavController) {
     exoPlayer.addListener(listener)
     onDispose {
       exoPlayer.removeListener(listener)
-      exoPlayer.release()
+      // The player is given up only when the video is not minimized: minimized, it is still
+      // playing in its small window.
+      if (!VideoPlayerBus.minimized || VideoPlayerBus.videoId != videoId) {
+        exoPlayer.release()
+      }
     }
   }
 
@@ -310,9 +391,20 @@ fun PodcastVideoScreen(navController: NavController) {
 
   // Load video tracks and prepare playback
   LaunchedEffect(videoId) {
+    // Already the video in the small window: nothing to resolve again, it just plays on.
+    if (VideoPlayerBus.isPlayingVideo(videoId)) {
+      VideoPlayerBus.restore()
+      tracks = VideoPlayerBus.tracks
+      selectedTrack = VideoPlayerBus.selectedTrack
+      isLoadingTracks = false
+      if (!exoPlayer.isPlaying) exoPlayer.play()
+      return@LaunchedEffect
+    }
+
     isLoadingTracks = true
     val resolved = PodcastVideoProvider.resolveVideoTracks(videoId)
     tracks = resolved
+    VideoPlayerBus.tracks = resolved
     isLoadingTracks = false
 
     // Default to 720p or 1080p, or highest available
@@ -322,6 +414,7 @@ fun PodcastVideoScreen(navController: NavController) {
         ?: resolved.firstOrNull()
 
     selectedTrack = defaultTrack
+    VideoPlayerBus.selectedTrack = defaultTrack
 
     if (defaultTrack != null) {
       val mediaSource = buildMediaSource(context, defaultTrack, okHttpClient)
@@ -335,6 +428,8 @@ fun PodcastVideoScreen(navController: NavController) {
       }
       exoPlayer.play()
     }
+
+    VideoPlayerBus.open(context, videoId, title.ifBlank { videoId }, author)
   }
 
   val videoAlpha by animateFloatAsState(
@@ -374,7 +469,7 @@ fun PodcastVideoScreen(navController: NavController) {
           player = exoPlayer
           setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
           resizeMode =
-            if (resizeZoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            if (VideoPlayerBus.resizeZoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             else AspectRatioFrameLayout.RESIZE_MODE_FIT
           setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
@@ -382,7 +477,7 @@ fun PodcastVideoScreen(navController: NavController) {
       update = { playerView ->
         playerView.player = exoPlayer
         playerView.resizeMode =
-          if (resizeZoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+          if (VideoPlayerBus.resizeZoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM
           else AspectRatioFrameLayout.RESIZE_MODE_FIT
       },
       modifier = Modifier.fillMaxSize().alpha(videoAlpha),
@@ -467,15 +562,65 @@ fun PodcastVideoScreen(navController: NavController) {
 
           // Speed, Aspect Ratio, & Quality Controls
           Row(verticalAlignment = Alignment.CenterVertically) {
+            // Download: a video is only streamed, so keeping a copy is asked for by hand
+            IconButton(
+              onClick = {
+                // The stream you are watching first, then any muxed one: a retry with a fresh
+                // URL matters more than a strict quality, and no track at all is called out as
+                // its own case rather than the same "failed" as a refused download.
+                val track =
+                  selectedTrack?.takeIf { it.isMuxed }
+                    ?: tracks.firstOrNull { it.isMuxed }
+                    ?: selectedTrack
+                    ?: tracks.firstOrNull()
+                if (track == null) {
+                  Toast.makeText(
+                      context,
+                      R.string.video_download_failed_no_track,
+                      Toast.LENGTH_SHORT,
+                    )
+                    .show()
+                } else {
+                  if (!isDownloading) {
+                    VideoDownloads.waiting(videoId)
+                    Toast.makeText(context, R.string.video_downloading, Toast.LENGTH_SHORT).show()
+                  }
+                  VideoDownloadService.start(
+                    context,
+                    videoId,
+                    title.ifBlank { videoId },
+                    track.videoUrl,
+                  )
+                }
+              },
+              modifier = Modifier.size(36.dp),
+            ) {
+              if (isDownloading) {
+                CircularProgressIndicator(
+                  progress = { downloadPercent / 100f },
+                  color = Color.White,
+                  strokeWidth = 2.dp,
+                  modifier = Modifier.size(22.dp),
+                )
+              } else {
+                Icon(
+                  painter = painterResource(R.drawable.download),
+                  contentDescription = stringResource(R.string.download_video),
+                  tint = Color.White,
+                  modifier = Modifier.size(20.dp),
+                )
+              }
+            }
+
             // Aspect Ratio toggle
             Surface(
-              onClick = { resizeZoom = !resizeZoom },
+              onClick = { VideoPlayerBus.resizeZoom = !VideoPlayerBus.resizeZoom },
               shape = RoundedCornerShape(16.dp),
               color = Color.White.copy(alpha = 0.18f),
               modifier = Modifier.padding(end = 8.dp),
             ) {
               Text(
-                text = if (resizeZoom) "FILL" else "FIT",
+                text = if (VideoPlayerBus.resizeZoom) "FILL" else "FIT",
                 color = Color.White,
                 style =
                   MaterialTheme.typography.labelMedium.copy(
@@ -552,6 +697,8 @@ fun PodcastVideoScreen(navController: NavController) {
                     },
                     onClick = {
                       selectedTrack = track
+                      // The bus keeps the choice, so the quality survives minimize and reopen.
+                      VideoPlayerBus.selectedTrack = track
                       qualityMenuOpen = false
                       val currentPos = exoPlayer.currentPosition
                       val newSource = buildMediaSource(context, track, okHttpClient)

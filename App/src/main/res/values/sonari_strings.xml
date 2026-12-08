@@ -419,6 +419,8 @@
     <string name="export_desc">Export as MP3</string>
     <string name="export_directory_not_set">Set an export folder in Storage settings first</string>
     <string name="export_directory">Export folder</string>
+    <string name="export_music_library">Music/Sonari in your phone\'s music library</string>
+    <string name="export_saved_title">Saved to your music library</string>
     <string name="export_music">Export music</string>
     <string name="exporting">Exporting</string>
     <string name="action_exported">Exported</string>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_flow">Daloy ng Musika</string>
+    <string name="music_flow_caption">Mag-swipe para matuklasan</string>
+    <string name="music_flow_open">Buksan ang Daloy ng Musika</string>
+    <string name="music_flow_offline">Offline ka. Kumonekta sa internet upang tumuklas ng bagong musika.</string>
+    <string name="music_flow_offline_banner">Offline · nagpapakita ng mga na-download na kanta</string>
+    <string name="music_flow_empty">Wala pang matutuklasan. Makinig sa ilang kanta o subukang muli.</string>
+    <string name="music_flow_failed">Hindi ma-load ang mga mungkahi.</string>
+    <string name="music_flow_end">Naabot mo na ang dulo ng Daloy na ito</string>
+    <string name="music_flow_start_over">Magsimula ng bagong Daloy</string>
+    <string name="music_flow_next">Susunod na kanta</string>
+    <string name="music_flow_previous">Nakaraang kanta</string>
+    <string name="music_flow_unlike">Alisin ang like</string>
+    <string name="music_flow_open_player">Buksan ang manlalaro</string>
+    <string name="music_flow_restore_queue">Ibalik ang nakaraang pila</string>
+    <string name="music_flow_queue_restored">Na-restore ang dating pila</string>
+    <string name="music_flow_queue_restore_unavailable">Hindi na available ang nakaraang pila</string>
+    <string name="music_flow_feedback">Feedback</string>
+    <string name="music_flow_not_interested">Hindi interesado</string>
+    <string name="music_flow_never_recommend">Huwag kailanman magrekomenda muli</string>
+    <string name="music_flow_less_like_this">Mas kaunting ganito</string>
+    <string name="music_flow_feedback_saved">Salamat, mag-a-adjust ang Flow</string>
+    <string name="music_flow_blocked_casting">Ang Daloy ng Musika ay hindi makakapagpalit ng mga kanta habang nagka-cast</string>
+    <string name="music_flow_blocked_listen_together">Ang host lang ang makakapagpalit ng mga kanta sa Listen Together</string>
+    <string name="music_flow_external">Nagpe-play mula sa ibang pila · i-tap ang play para makinig dito</string>
+    <string name="music_flow_playback_error">Hindi mapatugtog ang kantang ito</string>
+    <string name="music_flow_skip">Laktawan</string>
+    <string name="music_flow_buffering">Naglo-load ng kanta</string>
+    <string name="music_flow_settings_description">Vertical swipe discovery</string>
+    <string name="music_flow_enable">Ipakita ang Daloy ng Musika</string>
+    <string name="music_flow_enable_description">Nagdaragdag ng shortcut sa Daloy ng Musika sa Home</string>
+    <string name="music_flow_autoplay">Autoplay</string>
+    <string name="music_flow_autoplay_description">Simulan ang pag-play sa sandaling ipakita ang isang kanta</string>
+    <string name="music_flow_auto_next">Auto-advance</string>
+    <string name="music_flow_auto_next_description">Ilipat sa susunod na kanta kapag natapos na ang isa</string>
+    <string name="music_flow_animated_background">Mga animated na background</string>
+    <string name="music_flow_animated_background_description">Ipakita ang mga loop ng Canvas kapag available. Naka-off gamit ang Data saver</string>
+    <string name="music_flow_lyrics">Preview ng liriko</string>
+    <string name="music_flow_lyrics_description">Ipakita ang kasalukuyang linya ng liriko sa bawat kanta</string>
+    <string name="music_flow_cellular_prefetch">I-preload ang artwork sa mobile data</string>
+    <string name="music_flow_cellular_prefetch_description">Tanging ang mga detalye ng likhang sining at kanta ang paunang na-load, hindi kailanman audio</string>
+    <string name="music_flow_hide_recent">Itago kamakailang naglaro</string>
+    <string name="music_flow_hide_recent_description">Laktawan ang mga kantang nilalaro mo kamakailan</string>
+</resources>

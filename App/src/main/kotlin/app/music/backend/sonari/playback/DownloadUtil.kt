@@ -17,6 +17,7 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import app.music.backend.sonari.innertube.YouTube
 import app.music.backend.sonari.innertube.models.IpVersion
+import app.music.backend.sonari.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_ATV
 import dagger.hilt.android.qualifiers.ApplicationContext
 import app.music.backend.sonari.constants.AudioQuality
 import app.music.backend.sonari.constants.DownloadOnWifiOnlyKey
@@ -260,16 +261,20 @@ constructor(
             thumbnailUrl = thumbnailUrl,
           )
         } else {
-          insert(
-            SongEntity(
-              id = mediaId,
-              title = resolvedTitle,
-              duration = resolvedDuration,
-              thumbnailUrl = thumbnailUrl,
-              dateDownload = null,
-              isDownloaded = false,
+          // A song the user deleted stays deleted: the download repair does not put its row back.
+          if (!database.isSongDeleted(mediaId)) {
+            insert(
+              SongEntity(
+                id = mediaId,
+                title = resolvedTitle,
+                duration = resolvedDuration,
+                thumbnailUrl = thumbnailUrl,
+                dateDownload = null,
+                isDownloaded = false,
+                isVideo = videoDetails?.musicVideoType?.let { it != MUSIC_VIDEO_TYPE_ATV } ?: false,
+              )
             )
-          )
+          }
         }
 
         val metadataAuthor = videoDetails?.author?.takeIf { it.isNotBlank() }
@@ -485,6 +490,8 @@ constructor(
   private fun insertDownloadedSong(download: Download) {
     if (!downloadIsOnDisk(download)) return
     val mediaId = download.request.id
+    // A deleted song stays deleted, even if its download is still on disk.
+    if (database.isSongDeleted(mediaId)) return
     val downloadDate = downloadDateOf(download)
     database.query {
       // insert() ignores conflicts, so this only creates the row when it is missing.
@@ -510,6 +517,8 @@ constructor(
   private suspend fun ensureDownloadedSongMetadata(download: Download) {
     if (!downloadIsOnDisk(download)) return
     val mediaId = download.request.id
+    // A deleted song stays deleted: no repair, no row, no flags.
+    if (database.isSongDeleted(mediaId)) return
     val downloadDate = downloadDateOf(download)
     // Whatever happens below, the song must exist and be flagged as downloaded, otherwise it never
     // shows up in the library's "All" list even though the file is on the device.
@@ -563,6 +572,9 @@ constructor(
           thumbnailUrl = thumbnail,
           dateDownload = downloadDate,
           isDownloaded = true,
+          // A download whose song is really a music video is flagged as one, so it stays out of
+          // the song lists and in the videos of the library.
+          isVideo = videoDetails?.musicVideoType?.let { it != MUSIC_VIDEO_TYPE_ATV } ?: existing.isVideo,
         )
           ?: SongEntity(
             id = mediaId,
@@ -571,6 +583,7 @@ constructor(
             thumbnailUrl = thumbnail,
             dateDownload = downloadDate,
             isDownloaded = true,
+            isVideo = videoDetails?.musicVideoType?.let { it != MUSIC_VIDEO_TYPE_ATV } ?: false,
           )
       )
       val metadataAuthor = videoDetails?.author?.takeIf { it.isNotBlank() }

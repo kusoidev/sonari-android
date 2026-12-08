@@ -145,7 +145,7 @@ fun NewActionGrid(actions: List<NewAction>, modifier: Modifier = Modifier, colum
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
       ) {
-        rowIndexedActions.forEach { (index, action) ->
+        rowIndexedActions.forEachIndexed { positionInRow, (_, action) ->
           var performAction by remember { mutableStateOf(false) }
 
           if (performAction) {
@@ -164,11 +164,15 @@ fun NewActionGrid(actions: List<NewAction>, modifier: Modifier = Modifier, colum
             checked = false,
             onCheckedChange = { performAction = true },
             enabled = action.enabled,
+            // A button's corners belong to the row it is drawn in, not to where it sits in a list
+            // that is already split into rows: a last row of one used to keep the square left edge
+            // of a middle button, so half the row was rounded and half was not.
             shapes =
               when {
-                actions.size == 1 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                index == actions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                rowIndexedActions.size == 1 -> ToggleButtonDefaults.shapes()
+                positionInRow == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                positionInRow == rowIndexedActions.lastIndex ->
+                  ButtonGroupDefaults.connectedTrailingButtonShapes()
                 else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
               },
             colors =

@@ -47,7 +47,16 @@ class BackupRestoreViewModel
 @Inject
 constructor(
   val database: MusicDatabase,
+  private val localAudioImporter: app.music.backend.sonari.localmedia.LocalAudioImporter,
 ) : ViewModel() {
+
+  /**
+   * Brings picked mp3s (or any other audio the player reads) into the library.
+   *
+   * The files are copied into the device's music library and the library is scanned again, so the
+   * songs are here and in any music app on the phone.
+   */
+  suspend fun importLocalAudio(uris: List<Uri>) = localAudioImporter.importAudioFiles(uris)
 
   suspend fun backup(context: Context, uri: Uri) =
     withContext(Dispatchers.IO) {

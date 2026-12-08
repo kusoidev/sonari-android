@@ -336,7 +336,9 @@ fun StorageSettings(
               Text(
                 text =
                   if (exportDirectoryUri.isBlank()) {
-                    stringResource(R.string.not_set)
+                    // With no folder chosen the song goes into the phone's own music library, which
+                    // is where a music app will find it.
+                    stringResource(R.string.export_music_library)
                   } else {
                     exportDirectoryUri
                   }

@@ -79,4 +79,13 @@
     <string name="new_update">Nueva actualización</string>
     <string name="release_date_v">Fecha de lanzamiento: %1$s</string>
     <string name="update_size_v">Tamaño: %1$s MB</string>
+    <string name="download_incomplete">La descarga se interrumpió. Se está descargando nuevamente.</string>
+    <string name="update_notifications">Notificaciones de actualización</string>
+    <string name="update_versions">Estás en %1$s · lo último es %2$s</string>
+    <string name="update_dialog_title">Nueva actualización disponible</string>
+    <string name="update_dialog_body">Para disfrutar de nuestras funciones más nuevas, toque el botón a continuación.</string>
+    <string name="update_dialog_update">Actualiza la aplicación</string>
+    <string name="update_dialog_later">Ahora no</string>
+    <string name="discord_join_title">Únete a nuestra discordia</string>
+    <string name="discord_join_desc">Chatea con otros oyentes y comparte lo que estás reproduciendo</string>
 </resources>

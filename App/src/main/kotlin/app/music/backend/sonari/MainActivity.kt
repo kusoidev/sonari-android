@@ -233,6 +233,7 @@ import app.music.backend.sonari.ui.component.floatingtabbar.rememberFloatingTabB
 import app.music.backend.sonari.ui.component.shimmer.getShimmerTheme
 import app.music.backend.sonari.ui.menu.YouTubeSongMenu
 import app.music.backend.sonari.ui.player.BottomSheetPlayer
+import app.music.backend.sonari.ui.player.VideoMiniPlayerHost
 import app.music.backend.sonari.ui.screens.Screens
 import app.music.backend.sonari.ui.screens.SettingDialoge
 import app.music.backend.sonari.ui.screens.WelcomeDialog
@@ -1039,7 +1040,7 @@ class MainActivity : ComponentActivity() {
         val isLandscape = configuration.containerDpSize.width > configuration.containerDpSize.height
 
         val showRail =
-          isLandscape && !inSearchScreen && currentRoute != "ambient_mode" && currentRoute != "music_flow" && currentRoute != "wrapped" && currentRoute != "podcast_video"
+          isLandscape && !inSearchScreen && currentRoute != "ambient_mode" && currentRoute != "music_flow" && currentRoute != "wrapped" && currentRoute != "podcast_video" && currentRoute?.startsWith("video/") != true
 
         val navPadding =
           if (shouldShowNavigationBar && !showRail) {
@@ -1589,6 +1590,7 @@ class MainActivity : ComponentActivity() {
                     currentRoute != "ambient_mode" &&
                     currentRoute != "music_flow" &&
                     currentRoute != "podcast_video" &&
+                    currentRoute?.startsWith("video/") != true &&
                     currentRoute != "uptime" &&
                     currentRoute != "wrapped" &&
                     currentRoute?.startsWith("settings") != true
@@ -1711,6 +1713,7 @@ class MainActivity : ComponentActivity() {
                       currentRoute != "ambient_mode" &&
                       currentRoute != "music_flow" &&
                       currentRoute != "podcast_video" &&
+                    currentRoute?.startsWith("video/") != true &&
                       currentRoute != "uptime" &&
                       currentRoute != "wrapped" &&
                       currentRoute?.startsWith("settings") != true
@@ -1914,6 +1917,15 @@ class MainActivity : ComponentActivity() {
             modifier =
               Modifier.align(Alignment.BottomCenter)
                 .padding(bottom = MiniPlayerHeight + 16.dp)
+          )
+
+          // The video keeps playing in a small window after the fullscreen one is left; the window
+          // itself rides the player insets, so it moves with the bar underneath it.
+          VideoMiniPlayerHost(
+            navController = navController,
+            currentRoute = currentRoute,
+            playerState = playerBottomSheetState,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 12.dp)
           )
 
           BottomSheetMenu(

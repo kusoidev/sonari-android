@@ -1,5 +1,6 @@
 package app.music.backend.sonari.ui.screens.settings
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -111,6 +112,30 @@ fun BackupAndRestore(
         showCsvColumnMapping = true
       }
     }
+  var isImportingAudio by remember { mutableStateOf(false) }
+  val importAudioLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+      if (uris.isNullOrEmpty()) return@rememberLauncherForActivityResult
+      coroutineScope.launch {
+        isImportingAudio = true
+        val result = runCatching { viewModel.importLocalAudio(uris) }
+        isImportingAudio = false
+        val message =
+          result.fold(
+            onSuccess = { outcome ->
+              if (outcome.imported == 0) {
+                context.getString(R.string.import_audio_none)
+              } else {
+                context.getString(R.string.import_audio_done, outcome.imported)
+              }
+            },
+            onFailure = { error ->
+              context.getString(R.string.import_audio_failed, error.message ?: "")
+            },
+          )
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+      }
+    }
   val importM3uLauncherOnline =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
       if (uri == null) return@rememberLauncherForActivityResult
@@ -184,7 +209,7 @@ fun BackupAndRestore(
                 ),
                 Material3SettingsItem(
                   title = { Text("Import") },
-                  description = { Text("Import m3u or csv playlists") },
+                  description = { Text("Import mp3s, m3u or csv playlists") },
                   icon = painterResource(R.drawable.restore),
                   onClick = { currentScreen = BackupSubScreen.IMPORT }
                 )
@@ -203,6 +228,24 @@ fun BackupAndRestore(
                   title = { Text("Import 'm3u' Playlist") },
                   icon = painterResource(R.drawable.playlist_add),
                   onClick = { importM3uLauncherOnline.launchSafely(arrayOf("audio/*"), context) }
+                ),
+                Material3SettingsItem(
+                  title = { Text(stringResource(R.string.import_audio_title)) },
+                  description = {
+                    Text(
+                      if (isImportingAudio) {
+                        stringResource(R.string.import_audio_working)
+                      } else {
+                        stringResource(R.string.import_audio_desc)
+                      }
+                    )
+                  },
+                  icon = painterResource(R.drawable.music_note),
+                  onClick = {
+                    if (!isImportingAudio) {
+                      importAudioLauncher.launchSafely(arrayOf("audio/*"), context)
+                    }
+                  }
                 ),
                 Material3SettingsItem(
                   title = { Text("Import 'csv' Playlist") },

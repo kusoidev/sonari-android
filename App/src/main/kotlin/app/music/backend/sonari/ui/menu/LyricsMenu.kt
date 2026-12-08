@@ -71,6 +71,7 @@ import app.music.backend.sonari.lyrics.LyricsTranslationHelper
 import app.music.backend.sonari.models.MediaMetadata
 import app.music.backend.sonari.ui.component.DefaultDialog
 import app.music.backend.sonari.ui.component.ListDialog
+import app.music.backend.sonari.ui.component.LyricsTimingDialog
 import app.music.backend.sonari.ui.component.Material3MenuGroup
 import app.music.backend.sonari.ui.component.Material3MenuItemData
 import app.music.backend.sonari.ui.component.NewAction
@@ -114,6 +115,28 @@ fun LyricsMenu(
   val hasTranslations by LyricsTranslationHelper.hasActiveTranslations.collectAsState()
 
   var showEditDialog by rememberSaveable { mutableStateOf(false) }
+  var showTimingDialog by rememberSaveable { mutableStateOf(false) }
+
+  // The timing editor: a line is picked and moved by a number of seconds, so nobody has to type a
+  // timestamp and get one wrong. Saved as the same lyrics row, from the same provider.
+  if (showTimingDialog) {
+    LyricsTimingDialog(
+      lyricsText = lyricsProvider()?.lyrics.orEmpty(),
+      onDismiss = { showTimingDialog = false },
+      onSave = { shifted ->
+        showTimingDialog = false
+        database.query {
+          upsert(
+            LyricsEntity(
+              id = mediaMetadataProvider().id,
+              lyrics = shifted,
+              provider = lyricsProvider()?.provider ?: "Manual",
+            ),
+          )
+        }
+      },
+    )
+  }
 
   if (showEditDialog) {
     TextFieldDialog(
@@ -428,6 +451,26 @@ fun LyricsMenu(
                 )
               },
               text = stringResource(R.string.edit),
+              // Editing a song's timing is the common case, and typing `[mm:ss.xx]` by hand is what
+              // used to take a whole song out of sync, so this is what Edit opens now.
+              onClick = {
+                if (lyricsProvider()?.lyrics?.contains('[') == true) {
+                  showTimingDialog = true
+                } else {
+                  showEditDialog = true
+                }
+              }
+            ),
+            NewAction(
+              icon = {
+                Icon(
+                  painter = painterResource(R.drawable.edit),
+                  contentDescription = null,
+                  modifier = Modifier.size(28.dp),
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+              },
+              text = stringResource(R.string.edit_text),
               onClick = { showEditDialog = true }
             ),
             NewAction(
@@ -484,6 +527,27 @@ fun LyricsMenu(
                 },
               )
             )
+
+            // A translation that came out wrong is worth asking for again, and only the person
+            // reading it knows it needs to be.
+            if (hasTranslations) {
+              add(
+                Material3MenuItemData(
+                  title = { Text(stringResource(R.string.lyrics_retranslate)) },
+                  description = { Text(stringResource(R.string.lyrics_retranslate_desc)) },
+                  icon = {
+                    Icon(
+                      painter = painterResource(R.drawable.cached),
+                      contentDescription = null,
+                    )
+                  },
+                  onClick = {
+                    onDismiss()
+                    LyricsTranslationHelper.triggerRetranslation()
+                  },
+                )
+              )
+            }
 
             add(
               Material3MenuItemData(

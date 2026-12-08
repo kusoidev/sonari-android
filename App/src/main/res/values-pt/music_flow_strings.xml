@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_flow">Fluxo Musical</string>
+    <string name="music_flow_caption">Deslize para descobrir</string>
+    <string name="music_flow_open">Abrir fluxo de música</string>
+    <string name="music_flow_offline">Você está off-line. Conecte-se à Internet para descobrir novas músicas.</string>
+    <string name="music_flow_offline_banner">Off-line · mostrando músicas baixadas</string>
+    <string name="music_flow_empty">Nada para descobrir ainda. Ouça algumas músicas ou tente novamente.</string>
+    <string name="music_flow_failed">Não foi possível carregar as sugestões.</string>
+    <string name="music_flow_end">Você chegou ao fim deste fluxo</string>
+    <string name="music_flow_start_over">Iniciar um novo fluxo</string>
+    <string name="music_flow_next">Próxima música</string>
+    <string name="music_flow_previous">Música anterior</string>
+    <string name="music_flow_unlike">Remover gosto</string>
+    <string name="music_flow_open_player">Jogador aberto</string>
+    <string name="music_flow_restore_queue">Restaurar fila anterior</string>
+    <string name="music_flow_queue_restored">Fila anterior restaurada</string>
+    <string name="music_flow_queue_restore_unavailable">A fila anterior não está mais disponível</string>
+    <string name="music_flow_feedback">Opinião</string>
+    <string name="music_flow_not_interested">Não estou interessado</string>
+    <string name="music_flow_never_recommend">Nunca mais recomendo</string>
+    <string name="music_flow_less_like_this">Menos assim</string>
+    <string name="music_flow_feedback_saved">Obrigado, o Flow será ajustado</string>
+    <string name="music_flow_blocked_casting">O Music Flow não pode trocar músicas durante a transmissão</string>
+    <string name="music_flow_blocked_listen_together">Somente o anfitrião pode alterar as músicas no Listen Together</string>
+    <string name="music_flow_external">Reproduzindo de outra fila · toque em reproduzir para ouvir aqui</string>
+    <string name="music_flow_playback_error">Esta música não pôde ser tocada</string>
+    <string name="music_flow_skip">Pular</string>
+    <string name="music_flow_buffering">Carregando música</string>
+    <string name="music_flow_settings_description">Descoberta de deslizamento vertical</string>
+    <string name="music_flow_enable">Mostrar fluxo musical</string>
+    <string name="music_flow_enable_description">Adiciona um atalho do Music Flow à página inicial</string>
+    <string name="music_flow_autoplay">Reprodução automática</string>
+    <string name="music_flow_autoplay_description">Comece a tocar assim que uma música for exibida</string>
+    <string name="music_flow_auto_next">Avanço automático</string>
+    <string name="music_flow_auto_next_description">Passe para a próxima música quando uma terminar</string>
+    <string name="music_flow_animated_background">Planos de fundo animados</string>
+    <string name="music_flow_animated_background_description">Mostrar loops do Canvas quando disponíveis. Desativar com Economia de dados</string>
+    <string name="music_flow_lyrics">Visualização da letra</string>
+    <string name="music_flow_lyrics_description">Mostrar a linha da letra atual de cada música</string>
+    <string name="music_flow_cellular_prefetch">Pré-carregar arte em dados móveis</string>
+    <string name="music_flow_cellular_prefetch_description">Apenas detalhes da arte e da música são pré-carregados, nunca áudio</string>
+    <string name="music_flow_hide_recent">Ocultar reproduzidos recentemente</string>
+    <string name="music_flow_hide_recent_description">Pular músicas que você tocou recentemente</string>
+</resources>

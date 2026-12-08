@@ -4,13 +4,19 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.os.IBinder
+import android.provider.MediaStore
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.content.getSystemService
 import androidx.datastore.preferences.core.edit
 import androidx.documentfile.provider.DocumentFile
@@ -157,8 +163,22 @@ class AudioExportService : Service() {
         artworkFile = if (artworkDownloaded) tempArtworkFile else null,
       )
       currentCoroutineContext().ensureActive()
-      writeOutputFile(safeTitle, targetDirectoryUri, tempMp3File)
+      val savedUri =
+        writeOutputFile(
+          safeTitle = safeTitle,
+          targetDirectoryUri = targetDirectoryUri,
+          sourceFile = tempMp3File,
+          songTitle = songTitle,
+          songArtist = songArtist,
+          songAlbum = songAlbum,
+          year = year,
+        )
       addExportedSongId(songId)
+      // Only a song put in the music library needs saying: it is the one that turns up somewhere the
+      // user is not looking.
+      if (targetDirectoryUri.isBlank()) {
+        notifySaved(songTitle.ifBlank { safeTitle }, savedUri)
+      }
     } catch (e: Exception) {
       if (e is CancellationException) throw e
       Timber.e(e, "Export failed for songId=$songId")
@@ -271,13 +291,34 @@ class AudioExportService : Service() {
     }
   }
 
+  /**
+   * Puts the finished file where it can be listened to, and answers where that is.
+   *
+   * With no folder chosen, the song goes into the phone's own music library — `Music/Sonari` — so it
+   * turns up in whatever music app is installed without anyone having to pick a folder first. A
+   * folder chosen in Settings is still honoured, for the people who want the file somewhere else.
+   */
   private suspend fun writeOutputFile(
     safeTitle: String,
     targetDirectoryUri: String,
     sourceFile: File,
-  ) {
+    songTitle: String,
+    songArtist: String,
+    songAlbum: String,
+    year: Int?,
+  ): Uri? {
+    if (targetDirectoryUri.isBlank()) {
+      return writeToMusicLibrary(
+        safeTitle = safeTitle,
+        sourceFile = sourceFile,
+        songTitle = songTitle,
+        songArtist = songArtist,
+        songAlbum = songAlbum,
+        year = year,
+      )
+    }
     val uri = Uri.parse(targetDirectoryUri)
-    if (uri.scheme == "file") {
+    return if (uri.scheme == "file") {
       val folder = File(uri.path ?: error("Invalid export directory"))
       if (!folder.exists() && !folder.mkdirs()) error("Unable to create export directory")
       val stagedFile = File.createTempFile("export_", ".mp3", folder)
@@ -292,6 +333,7 @@ class AudioExportService : Service() {
       } finally {
         stagedFile.delete()
       }
+      Uri.fromFile(File(folder, "$safeTitle.mp3"))
     } else {
       val destinationDir =
         DocumentFile.fromTreeUri(this, uri) ?: error("Export directory unavailable")
@@ -307,7 +349,104 @@ class AudioExportService : Service() {
         outputFile.delete()
         throw e
       }
+      outputFile.uri
     }
+  }
+
+  /**
+   * Writes the song into the phone's music library, tagged, so it is in the music app's library the
+   * moment the export finishes.
+   *
+   * From Android 10 the library is written through [MediaStore], which needs no permission at all.
+   * Below that it would need a storage permission this app does not ask for, so the file goes into
+   * the app's own music folder and is handed on instead of quietly failing.
+   */
+  private suspend fun writeToMusicLibrary(
+    safeTitle: String,
+    sourceFile: File,
+    songTitle: String,
+    songArtist: String,
+    songAlbum: String,
+    year: Int?,
+  ): Uri {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      val folder =
+        File(getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: filesDir, MUSIC_FOLDER).apply {
+          mkdirs()
+        }
+      val output = File(folder, "$safeTitle.mp3")
+      output.outputStream().use { copyExport(sourceFile, it) }
+      return FileProvider.getUriForFile(this, "$packageName.FileProvider", output)
+    }
+
+    val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    val relativePath = "${Environment.DIRECTORY_MUSIC}/$MUSIC_FOLDER"
+    // A second export of the same song replaces the first rather than doubling it in the library.
+    runCatching {
+      contentResolver.delete(
+        collection,
+        "${MediaStore.MediaColumns.RELATIVE_PATH}=? AND ${MediaStore.MediaColumns.DISPLAY_NAME}=?",
+        arrayOf("$relativePath/", "$safeTitle.mp3"),
+      )
+    }
+
+    val values =
+      ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, "$safeTitle.mp3")
+        put(MediaStore.MediaColumns.MIME_TYPE, "audio/mpeg")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+        put(MediaStore.MediaColumns.TITLE, songTitle.ifBlank { safeTitle })
+        put(MediaStore.MediaColumns.ARTIST, songArtist)
+        put(MediaStore.MediaColumns.ALBUM, songAlbum)
+        put(MediaStore.Audio.Media.IS_MUSIC, 1)
+        // Hidden from the library until the bytes are all there, so a half-written file is never
+        // indexed as a song.
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
+        if (year != null) put(MediaStore.MediaColumns.YEAR, year)
+      }
+
+    val uri = contentResolver.insert(collection, values) ?: error("The music library refused the file")
+    try {
+      val output =
+        contentResolver.openOutputStream(uri, "w") ?: error("The music library file is not writable")
+      output.use { copyExport(sourceFile, it) }
+      contentResolver.update(
+        uri,
+        ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+        null,
+        null,
+      )
+    } catch (e: Exception) {
+      runCatching { contentResolver.delete(uri, null, null) }
+      throw e
+    }
+    return uri
+  }
+
+  /** Says the song is in the library, and opens it in a music app when the notice is tapped. */
+  private fun notifySaved(songTitle: String, savedUri: Uri?) {
+    if (savedUri == null) return
+    val open =
+      Intent(Intent.ACTION_VIEW)
+        .setDataAndType(savedUri, "audio/mpeg")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    val openIntent =
+      PendingIntent.getActivity(
+        this,
+        savedUri.hashCode(),
+        open,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+    val notification =
+      NotificationCompat.Builder(this, CHANNEL_ID)
+        .setSmallIcon(R.drawable.download)
+        .setContentTitle(getString(R.string.export_saved_title))
+        .setContentText(songTitle)
+        .setContentIntent(openIntent)
+        .setAutoCancel(true)
+        .build()
+    // One notice for all of them: exporting a playlist updates it rather than filling the shade.
+    runCatching { NotificationManagerCompat.from(this).notify(EXPORT_SAVED_ID, notification) }
   }
 
   private suspend fun copyExport(sourceFile: File, output: OutputStream) {
@@ -433,6 +572,10 @@ class AudioExportService : Service() {
   companion object {
     private const val CHANNEL_ID = "music_export"
     private const val NOTIFICATION_ID = 889
+    private const val EXPORT_SAVED_ID = 890
+
+    /** The folder inside the phone's music library that exported songs land in. */
+    private const val MUSIC_FOLDER = "Sonari"
     private const val ACTION_CANCEL_ALL = "app.music.backend.sonari.CANCEL_EXPORTS"
     private const val EXTRA_SONG_ID = "extra_song_id"
     private const val EXTRA_SONG_TITLE = "extra_song_title"

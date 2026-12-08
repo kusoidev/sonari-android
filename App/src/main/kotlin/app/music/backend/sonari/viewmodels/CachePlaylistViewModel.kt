@@ -16,7 +16,6 @@ import app.music.backend.sonari.extensions.filterExplicit
 import app.music.backend.sonari.extensions.filterVideoSongs
 import app.music.backend.sonari.utils.dataStore
 import app.music.backend.sonari.utils.get
-import java.time.LocalDateTime
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,19 +57,11 @@ constructor(
             contentLength != null && playerCache.isCached(it.song.id, 0, contentLength)
           }
 
-        if (completeSongs.isNotEmpty()) {
-          database.query {
-            completeSongs.forEach {
-              if (it.song.dateDownload == null) {
-                update(it.song.copy(dateDownload = LocalDateTime.now()))
-              }
-            }
-          }
-        }
-
+        // Streaming cache is not a download. This view model is also created when a song's
+        // three-dot menu opens; writing dateDownload here made merely opening that menu put the
+        // song back into "All" and "Downloaded" even though no download ever happened.
         _cachedSongs.value =
           completeSongs
-            .filter { it.song.dateDownload != null }
             .sortedByDescending { it.song.dateDownload }
             .filterExplicit(hideExplicit)
             .filterVideoSongs(hideVideoSongs)

@@ -2158,8 +2158,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
               ?: YTPlayerUtils.playerResponseForMetadata(mediaId, null).getOrNull()?.videoDetails)
             ?.lengthSeconds
             ?.toInt() ?: -1
+    // A deleted song stays deleted: the queue item still being here does not put its row back
+    // into the library.
+    val deleted = database.isSongDeleted(mediaId)
+
     database.query {
-      if (song == null) insert(mediaMetadata.copy(duration = duration))
+      if (song == null) {
+        if (!deleted) insert(mediaMetadata.copy(duration = duration))
+      }
       else {
         var updatedSong = song.song
         if (song.song.duration == -1) {
@@ -3051,6 +3057,11 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       if (!id.isLocalMediaId()) {
         scope.launch(Dispatchers.IO) {
           if (!dataStore.get(DownloadOnPlayKey, true)) return@launch
+          // A video is only ever streamed; the download queued here is what turned one into a
+          // "song" in the library. And a song the user deleted stays deleted: playing it must
+          // not queue its audio again.
+          if (mediaItem.metadata?.isVideoSong == true) return@launch
+          if (database.isSongDeleted(id)) return@launch
           if (DownloadUtil.hasDownload(id, downloadUtil.downloads.value)) return@launch
           val title =
             mediaItem.metadata?.title ?: mediaItem.mediaMetadata.title?.toString().orEmpty()
@@ -3685,6 +3696,42 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
   }
 
+  /**
+   * True when the bytes the player was handed were not a media file, as opposed to a connection that
+   * went away mid-read. Only the first kind means the copy on the phone is the thing that is broken.
+   */
+  private fun isContainerParseError(error: PlaybackException): Boolean =
+    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+      error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+      error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ||
+      error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED
+
+  /**
+   * Throws away a downloaded copy the player could not read.
+   *
+   * A download is served by the cache before the network on every read, so a copy that is not a
+   * media file — written from an error page, or cut short when the download ended early — is what
+   * the player is handed again on every retry, whatever the stream URL has been refreshed to. The
+   * retry then fails on the same bytes until the retry limit puts the failure screen up, which is
+   * what left a song unplayable for good. There is nothing to keep here: the audio cannot be played,
+   * so the song streams from the network instead and shows as not downloaded, which is the truth.
+   */
+  private fun dropUnplayableDownload(mediaId: String): Boolean {
+    val spans = runCatching { downloadCache.getCachedSpans(mediaId) }.getOrNull()
+    if (spans.isNullOrEmpty()) return false
+
+    Timber.tag(TAG).w("Downloaded copy of $mediaId is not playable, dropping it")
+    runCatching { downloadCache.removeResource(mediaId) }
+      .onFailure { Timber.tag(TAG).e(it, "Failed to drop the download of $mediaId") }
+    runCatching { database.query { updateDownloadedInfo(mediaId, false, null) } }
+    app.music.backend.sonari.utils.PlaybackLogManager.log(
+      app.music.backend.sonari.utils.PlaybackLogLevel.WARNING,
+      "Download dropped",
+      "$mediaId — the downloaded audio could not be read, so the song streams from the network",
+    )
+    return true
+  }
+
   override fun onAudioSessionIdChanged(audioSessionId: Int) {
     super.onAudioSessionIdChanged(audioSessionId)
     Timber.tag(TAG).d("onAudioSessionIdChanged: $audioSessionId")
@@ -3732,6 +3779,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       performAggressiveCacheClear(mediaId)
     }
 
+    // The link the player was reading from, taken before the recovery clears it: a body that is not
+    // audio is evidence against the client that minted it, exactly as a 403 is, and retiring it is
+    // what stops the next resolve from handing out the same shape of link again.
+    val failedStreamUrl =
+      mediaId?.let { id ->
+        songUrlCache.entries.firstOrNull { it.key.startsWith("${id}_") }?.value?.url
+      }
+
     when {
       isAudioRendererError(error) -> {
         Timber.tag(TAG)
@@ -3746,12 +3801,17 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       }
       isCacheOrStreamCorruptionError(error) -> {
         Timber.tag(TAG).d("Cache or stream corruption detected, clearing cache and refreshing URL")
-        if (mediaId != null && downloadCache.getCachedSpans(mediaId).isNotEmpty()) {
-          // There is a local copy of the song and it is the thing that is not a media file, or was
-          // cut short. Retrying reads the same bytes from the download cache and fails the same way,
-          // so this attempt streams the song instead; the download itself is left on disk.
+        if (mediaId != null) {
           streamsFromNetworkAfterParseError.add(mediaId)
-          Timber.tag(TAG).w("Downloaded copy of $mediaId is not playable, streaming it instead")
+          if (isContainerParseError(error)) {
+            // A download whose bytes are not a media file can never be played, and it is served
+            // before the network on every read, so it goes. Only when there was no such copy is the
+            // link itself to blame, and then the client that minted it is retired.
+            val droppedDownload = dropUnplayableDownload(mediaId)
+            if (!droppedDownload && failedStreamUrl != null) {
+              app.music.backend.sonari.utils.InnerTubeXResolver.onRefused(failedStreamUrl)
+            }
+          }
         }
         handleExpiredUrlError(mediaId)
         return
@@ -4985,9 +5045,9 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
       "app.music.backend.sonari.ACTION_CLEAR_SONG_CACHE" -> {
         val songId = intent.getStringExtra("songId")
         if (songId != null) {
-          songUrlCache.keys
-            .filter { it.startsWith("${songId}_") }
-            .forEach { songUrlCache.remove(it) }
+          // Delete is supposed to mean gone. That includes the streamed copy still sitting in the
+          // player cache, not just the download; otherwise the cache playlist sees it again.
+          performAggressiveCacheClear(songId)
         }
       }
       "app.music.backend.sonari.ACTION_APPLY_AUDIO_QUALITY" -> {

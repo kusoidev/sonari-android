@@ -1085,4 +1085,11 @@
     <string name="legacy_icon">Icono clásico</string>
     <string name="legacy_icon_desc">Restaura el icono de la aplicación a su diseño original</string>
     <string name="clear_queue_confirm">¿Seguro que quieres borrar las próximas canciones de la cola?</string>
+    <string name="download_on_play">Descargar durante la transmisión</string>
+    <string name="download_on_play_desc">Guarda cada canción que reproduzcas, para que la transmisión también la descargue. Desactiva esto para transmitir únicamente.</string>
+    <string name="export_music_library">Música/Sonari en la biblioteca de música de tu teléfono</string>
+    <string name="export_saved_title">Guardado en tu biblioteca de música</string>
+    <string name="sonari_bloom">Sonari Bloom (Letra por Letra)</string>
+    <string name="ai_api_key_required_hint">Agregue una clave API en Configuración → AI Hub</string>
+    <string name="ai_provider_google_help">Sin cuenta ni clave: punto final de traducción propio de Google</string>
 </resources>

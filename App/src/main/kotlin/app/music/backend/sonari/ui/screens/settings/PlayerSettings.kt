@@ -154,7 +154,7 @@ fun PlayerSettings(
     rememberPreference(key = app.music.backend.sonari.constants.DataSaverEnabledKey, defaultValue = false)
 
   val (enableExportAsMp3, onEnableExportAsMp3Change) =
-    rememberPreference(key = EnableExportAsMp3Key, defaultValue = false)
+    rememberPreference(key = EnableExportAsMp3Key, defaultValue = true)
 
   val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -175,6 +175,8 @@ fun PlayerSettings(
     rememberPreference(AutoDownloadOnLikeKey, defaultValue = false)
   val (downloadOnPlay, onDownloadOnPlayChange) =
     rememberPreference(DownloadOnPlayKey, defaultValue = true)
+  val (playVideosAsSongs, onPlayVideosAsSongsChange) =
+    rememberPreference(app.music.backend.sonari.constants.PlayVideosAsSongsKey, defaultValue = true)
   val (downloadOnWifiOnly, onDownloadOnWifiOnlyChange) =
     rememberPreference(DownloadOnWifiOnlyKey, defaultValue = false)
   val (downloadWithMetadata, onDownloadWithMetadataChange) =
@@ -414,6 +416,41 @@ fun PlayerSettings(
                 )
               },
               onClick = { onDataSaverEnabledChange(!dataSaverEnabled) }
+            )
+          )
+        }
+    )
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    Material3SettingsGroup(
+      scrollState = scrollState,
+      title = "Video",
+      items =
+        buildList {
+          add(
+            Material3SettingsItem(
+              isHighlighted = (highlightKey == stringResource(R.string.play_videos)),
+              icon = painterResource(R.drawable.ic_smart_display),
+              title = { Text(stringResource(R.string.play_videos)) },
+              description = { Text(stringResource(R.string.play_videos_desc)) },
+              trailingContent = {
+                Switch(
+                  checked = playVideosAsSongs,
+                  onCheckedChange = onPlayVideosAsSongsChange,
+                  thumbContent = {
+                    Icon(
+                      painter =
+                        painterResource(
+                          id = if (playVideosAsSongs) R.drawable.check else R.drawable.close
+                        ),
+                      contentDescription = null,
+                      modifier = Modifier.size(SwitchDefaults.IconSize)
+                    )
+                  }
+                )
+              },
+              onClick = { onPlayVideosAsSongsChange(!playVideosAsSongs) }
             )
           )
         }

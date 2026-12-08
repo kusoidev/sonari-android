@@ -41,6 +41,19 @@ object LyricsTranslationHelper {
     )
   val manualTrigger: SharedFlow<Unit> = _manualTrigger.asSharedFlow()
 
+  /**
+   * Asks for the same words to be translated again, ignoring what is already stored.
+   *
+   * A translation that came out wrong — the lines shuffled, a chorus translated as a sentence — is
+   * worth a second try, and only the person listening knows it needs one.
+   */
+  private val _retranslateTrigger =
+    MutableSharedFlow<Unit>(
+      extraBufferCapacity = 1,
+      onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+    )
+  val retranslateTrigger: SharedFlow<Unit> = _retranslateTrigger.asSharedFlow()
+
   private val _clearTranslationsTrigger =
     MutableSharedFlow<Unit>(
       extraBufferCapacity = 1,
@@ -136,6 +149,10 @@ object LyricsTranslationHelper {
 
   fun triggerManualTranslation() {
     _manualTrigger.tryEmit(Unit)
+  }
+
+  fun triggerRetranslation() {
+    _retranslateTrigger.tryEmit(Unit)
   }
 
   fun triggerClearTranslations() {
@@ -244,6 +261,11 @@ object LyricsTranslationHelper {
     useStreaming: Boolean = true,
     songId: String = "",
     database: MusicDatabase? = null,
+    /**
+     * Translates again even though these words were translated before. That is what the retranslate
+     * button is for: a translation that came out wrong is worth asking for a second time.
+     */
+    forceRefresh: Boolean = false,
   ) {
     statusResetJob?.cancel()
     statusResetJob = null
@@ -293,9 +315,13 @@ object LyricsTranslationHelper {
           // The memory cache holds what this session translated; the phone holds what any session
           // did, so words that were translated once are never sent off again after a restart.
           val cachedTranslations =
-            translationCache[cacheKey]?.takeIf { it.size >= nonEmptyEntries.size }
-              ?: TranslationCacheStore.get(context, fullText, mode, targetLanguage)
-                ?.takeIf { it.size >= nonEmptyEntries.size }
+            if (forceRefresh) {
+              null
+            } else {
+              translationCache[cacheKey]?.takeIf { it.size >= nonEmptyEntries.size }
+                ?: TranslationCacheStore.get(context, fullText, mode, targetLanguage)
+                  ?.takeIf { it.size >= nonEmptyEntries.size }
+            }
           if (cachedTranslations != null) {
             translationCache[cacheKey] = cachedTranslations
 
@@ -361,6 +387,10 @@ object LyricsTranslationHelper {
                 GoogleTranslateService.translate(
                   text = fullText,
                   targetLanguage = targetLanguage,
+                  // Google's own store is by line, which is what makes a retranslation cheap and a
+                  // repeated chorus free; it is bypassed only when the words are being asked again.
+                  context = context,
+                  forceRefresh = forceRefresh,
                   onLog = { logMsg ->
                     val currentStatus = _status.value
                     if (currentStatus is TranslationStatus.Translating) {

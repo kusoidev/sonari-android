@@ -124,6 +124,8 @@ fun OnlineSearchResult(
   var isSearchFocused by remember { mutableStateOf(false) }
 
   val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
+  val playVideosAsSongs by
+    rememberPreference(app.music.backend.sonari.constants.PlayVideosAsSongsKey, defaultValue = true)
 
   BackHandler(enabled = isSearchFocused) {
     isSearchFocused = false
@@ -245,11 +247,21 @@ fun OnlineSearchResult(
                 when (item) {
                   is SongItem -> {
                     if (item.id == mediaMetadata?.id) {
-                      playerConnection.togglePlayPause()
+                      // The video already playing is opened again for its picture; a song resumes.
+                      if (item.isVideoSong && playVideosAsSongs) {
+                        navController.navigate("video/${item.id}")
+                      } else {
+                        playerConnection.togglePlayPause()
+                      }
                     } else {
                       playerConnection.playQueue(
                         YouTubeQueue(WatchEndpoint(videoId = item.id), item.toMediaMetadata())
                       )
+                      // A video is played with its picture, which is the only thing that tells it
+                      // apart from the song of the same name. Off, it plays as a song alone.
+                      if (item.isVideoSong && playVideosAsSongs) {
+                        navController.navigate("video/${item.id}")
+                      }
                     }
                   }
                   is AlbumItem -> navController.navigate("album/${item.id}")

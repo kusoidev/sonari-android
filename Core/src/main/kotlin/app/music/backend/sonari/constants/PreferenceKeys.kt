@@ -201,6 +201,14 @@ val AutoDownloadOnLikeKey = booleanPreferencesKey("autoDownloadOnLike")
  * off goes back to streaming only.
  */
 val DownloadOnPlayKey = booleanPreferencesKey("downloadOnPlay")
+
+/** Songs the user has deleted from the library, so nothing puts their rows back in. */
+val DeletedSongIdsKey = stringSetPreferencesKey("deletedSongIds")
+
+/**
+ * Whether a video keeps playing as a video. Off, it plays as an ordinary song, without its picture.
+ */
+val PlayVideosAsSongsKey = booleanPreferencesKey("playVideosAsSongs")
 val SimilarContent = booleanPreferencesKey("similarContent")
 val AutoSkipNextOnErrorKey = booleanPreferencesKey("autoSkipNextOnError")
 val StopMusicOnTaskClearKey = booleanPreferencesKey("stopMusicOnTaskClear")
@@ -543,6 +551,13 @@ val AutoTranslateKey = booleanPreferencesKey("autoTranslate")
  * same words are never sent to the AI (or to Google) twice.
  */
 val TranslationCacheKey = stringPreferencesKey("translationCache")
+
+/**
+ * Translations kept a line at a time: what one line was translated into, for one provider and target
+ * language. A song that shares lines with another — a chorus, a repeated hook — and a song that had a
+ * line or two changed only need those lines translated.
+ */
+val TranslationLineCacheKey = stringPreferencesKey("translationLineCache")
 val AiRecommendationsKey = booleanPreferencesKey("aiRecommendations")
 val LastAiRecommendationUpdateDayKey = longPreferencesKey("lastAiRecommendationUpdateDay")
 val CreateFromTasteDailyKey = booleanPreferencesKey("createFromTasteDaily")

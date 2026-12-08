@@ -79,4 +79,12 @@
     <string name="new_update">Nouvelle mise à jour</string>
     <string name="release_date_v">Publiée le : %1$s</string>
     <string name="update_size_v">Taille : %1$s Mo</string>
+    <string name="download_incomplete">Le téléchargement a été interrompu. Il est à nouveau téléchargé.</string>
+    <string name="update_versions">Vous êtes sur %1$s · le dernier est %2$s</string>
+    <string name="update_dialog_title">Nouvelle mise à jour disponible</string>
+    <string name="update_dialog_body">Pour profiter de nos dernières fonctionnalités, appuyez sur le bouton ci-dessous.</string>
+    <string name="update_dialog_update">Mettre à jour l\'application</string>
+    <string name="update_dialog_later">Pas maintenant</string>
+    <string name="discord_join_title">Rejoignez notre Discord</string>
+    <string name="discord_join_desc">Discutez avec d\'autres auditeurs et partagez ce que vous jouez</string>
 </resources>

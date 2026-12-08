@@ -389,6 +389,7 @@
     <string name="setting_desc_privacy">History and tracking</string>
     <string name="setting_desc_storage">Cache and downloads</string>
     <string name="setting_desc_backup">Export and import data</string>
+    <string name="setting_desc_logs">Export what the app logged when something went wrong</string>
     <string name="setting_desc_update">Check for new versions</string>
     <string name="setting_desc_about">App info and licenses</string>
     <string name="setting_desc_settings_main">App preferences and configurations</string>
@@ -1042,4 +1043,55 @@
     <string name="for_you_more_like_desc">Grows this mix with more of the same</string>
     <string name="for_you_never">Never recommend stuff like this</string>
     <string name="for_you_never_desc">Bans this mix and rebuilds the others</string>
+
+    <!-- Logs -->
+
+    <string name="logs_title">Logs</string>
+    <string name="logs_export">Export logs</string>
+    <string name="logs_export_desc">Saves the last %1$d lines to a file and hands it on</string>
+    <string name="logs_export_failed">Could not write the log file</string>
+    <string name="logs_open_folder">Open log folder</string>
+    <string name="logs_clear">Clear logs</string>
+    <string name="logs_clear_desc">Empties the log, so the next thing that goes wrong is the first line in it</string>
+    <string name="logs_cleared">Logs cleared</string>
+    <string name="logs_lines_kept">%1$d lines kept</string>
+
+    <!-- Lyrics timing and retranslation -->
+
+    <string name="edit_text">Edit text</string>
+    <string name="lyrics_timing_title">Line timing</string>
+    <string name="lyrics_timing_hint">Pick a line and move it up to %1$d seconds either way. Its timestamp is rewritten for you.</string>
+    <string name="lyrics_retranslate">Translate again</string>
+    <string name="lyrics_retranslate_desc">Asks for the translation a second time, in case it came out wrong</string>
+
+    <!-- Importing audio files -->
+
+    <string name="import_audio_title">Import MP3 files</string>
+    <string name="import_audio_desc">Copies picked songs into your music library and adds them here</string>
+    <string name="import_audio_working">Importing…</string>
+    <string name="import_audio_done">%1$d songs imported into your music library</string>
+    <string name="import_audio_none">Nothing was imported</string>
+    <string name="import_audio_failed">Import failed: %1$s</string>
+
+    <!-- Videos -->
+
+    <string name="no_videos_found">No videos yet</string>
+    <string name="videos_all">All</string>
+    <string name="videos_downloaded">Downloaded</string>
+    <string name="videos_count">%1$d videos</string>
+    <string name="no_downloaded_videos">Nothing downloaded yet. Videos are saved to Movies/Sonari.</string>
+    <string name="cannot_open_video">Could not open the video</string>
+    <string name="play_videos">Play videos</string>
+    <string name="play_videos_desc">Videos play with their picture. Turn off to play them like songs.</string>
+    <string name="download_video">Download video</string>
+    <string name="video_downloading">Downloading video…</string>
+    <string name="video_downloaded">Video saved to Movies/Sonari</string>
+    <string name="video_download_failed">Video download failed: %1$s</string>
+    <string name="video_download_failed_no_track">Video download failed: no video stream</string>
+    <string name="video_download_channel">Video download</string>
+
+    <!-- Deleting a song -->
+
+    <string name="delete_song_confirm">Delete “%1$s” from your library? Its download and queue entry go with it, and it stays deleted.</string>
+    <string name="deleted_song">Song deleted</string>
 </resources>

@@ -17,6 +17,8 @@ import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 import coil3.request.allowHardware
 import coil3.request.crossfade
+import androidx.room.withTransaction
+import app.music.backend.sonari.db.entities.DeletedSongEntity
 import app.music.backend.sonari.innertube.YouTube
 import app.music.backend.sonari.innertube.models.IpVersion
 import app.music.backend.sonari.innertube.models.YouTubeLocale
@@ -52,6 +54,8 @@ import timber.log.Timber
 class App : Application(), SingletonImageLoader.Factory {
 
   @Inject @ApplicationScope lateinit var applicationScope: CoroutineScope
+
+  @Inject lateinit var database: app.music.backend.sonari.db.MusicDatabase
 
   @Inject lateinit var tasteMixRepository: app.music.backend.sonari.generate.TasteMixRepository
 
@@ -98,6 +102,22 @@ class App : Application(), SingletonImageLoader.Factory {
     CrashHandler.install(this)
 
     AppContextHolder.initialize(this)
+
+    // Deleted songs used to be remembered in the settings store. They are rows in the database
+    // now, so whatever was saved there is moved over once, before anything can browse.
+    applicationScope.launch(Dispatchers.IO) {
+      runCatching {
+        val saved = dataStore.data.first()[DeletedSongIdsKey].orEmpty()
+        if (saved.isNotEmpty()) {
+          database.withTransaction {
+            val now = System.currentTimeMillis()
+            saved.forEach { markSongDeleted(DeletedSongEntity(it, now)) }
+          }
+          dataStore.edit { it.remove(DeletedSongIdsKey) }
+        }
+      }
+    }
+
     app.music.backend.sonari.utils.IconUtils.ensureLaunchableIcon(this)
     NewEpisodesWorker.schedule(this)
     app.music.backend.sonari.utils.cipher.CipherDeobfuscator.initialize(this)
@@ -106,6 +126,10 @@ class App : Application(), SingletonImageLoader.Factory {
     if (BuildConfig.DEBUG) {
       Timber.plant(Timber.DebugTree())
     }
+
+    // The last lines this app logged, on the phone, so a bug can be handed over from Settings
+    // instead of reproduced for a logcat nobody has.
+    app.music.backend.sonari.utils.AppLog.install(this)
 
     applicationScope.launch(Dispatchers.IO) {
       cachedCoilCacheSize =

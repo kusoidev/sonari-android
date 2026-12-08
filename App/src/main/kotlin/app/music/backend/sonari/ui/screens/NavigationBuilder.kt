@@ -58,6 +58,7 @@ import app.music.backend.sonari.ui.screens.settings.BlockedArtistsScreen
 import app.music.backend.sonari.ui.screens.settings.ContentSettings
 import app.music.backend.sonari.ui.screens.settings.DarkMode
 import app.music.backend.sonari.ui.screens.settings.GlassEffectSettings
+import app.music.backend.sonari.ui.screens.settings.LogsSettings
 import app.music.backend.sonari.ui.screens.settings.PlayerSettings
 import app.music.backend.sonari.ui.screens.settings.PrivacySettings
 import app.music.backend.sonari.ui.screens.settings.SettingsScreen
@@ -106,6 +107,26 @@ fun NavGraphBuilder.navigationBuilder(
     popExitTransition = { fadeOut(tween(300)) },
   ) {
     app.music.backend.sonari.ui.screens.podcast.PodcastVideoScreen(navController)
+  }
+
+  // A video is played with its picture, from search or from the videos in the library.
+  composable(
+    route = "video/{videoId}",
+    arguments =
+      listOf(
+        navArgument("videoId") {
+          type = NavType.StringType
+        }
+      ),
+    enterTransition = { fadeIn(tween(300)) },
+    exitTransition = { fadeOut(tween(300)) },
+    popEnterTransition = { fadeIn(tween(300)) },
+    popExitTransition = { fadeOut(tween(300)) },
+  ) { backStackEntry ->
+    app.music.backend.sonari.ui.screens.podcast.PodcastVideoScreen(
+      navController = navController,
+      videoIdArg = backStackEntry.arguments?.getString("videoId"),
+    )
   }
 
   composable("local_songs") { LocalSongScreen(navController) }
@@ -529,6 +550,8 @@ fun NavGraphBuilder.navigationBuilder(
   }
 
   composable("settings/equalizer") { AxionEqScreen(onBackClick = { navController.navigateUp() }) }
+
+  composable("settings/logs") { LogsSettings(navController, scrollBehavior) }
 
   composable(
     route = "settings/privacy?highlightKey={highlightKey}",

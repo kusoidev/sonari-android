@@ -9,8 +9,16 @@ import kotlinx.coroutines.withContext
 
 @Suppress("RegExpRedundantEscape")
 object LyricsUtils {
-  val LINE_REGEX = "((\\[\\d\\d:\\d\\d\\.\\d{2,3}\\] ?)+)(.+)".toRegex()
-  val TIME_REGEX = "\\[(\\d\\d):(\\d\\d)\\.(\\d{2,3})\\]".toRegex()
+  /**
+   * The stamps that head a synced line, as wide as what people actually type: `[01:23.45]` from a
+   * provider, `[1:23]` and `[0:01:23]` from someone editing the text by hand. A stamp the reader
+   * does not recognise used to take the whole song down with it — one unparsed line made the lyrics
+   * unsynced, which reads as everything being out of time rather than one line being wrong.
+   */
+  private const val STAMP = "\\[\\d{1,3}:\\d{1,2}(?::\\d{1,3}(?:[.,]\\d{1,3})?|[.,]\\d{1,3})?\\]"
+
+  /** Group 1 is every stamp on the line, group 2 is the text sung at them. */
+  val LINE_REGEX = "((?:$STAMP ?)+)(.+)".toRegex()
 
   private val RICH_SYNC_LINE_REGEX = "\\[(\\d{1,2}):(\\d{2})\\.(\\d{2,3})\\](.+)".toRegex()
   private val RICH_SYNC_WORD_REGEX = "<(\\d{1,2}):(\\d{2})\\.(\\d{2,3})>\\s*([^<]+)".toRegex()
@@ -1477,8 +1485,7 @@ object LyricsUtils {
     }
     val matchResult = LINE_REGEX.matchEntire(line.trim()) ?: return null
     val times = matchResult.groupValues[1]
-    var text = matchResult.groupValues[3]
-    val timeMatchResults = TIME_REGEX.findAll(times)
+    var text = matchResult.groupValues[2]
 
     val agentMatch = AGENT_REGEX.find(text)
     val agent = agentMatch?.groupValues?.get(1)
@@ -1491,19 +1498,8 @@ object LyricsUtils {
       text = text.replaceFirst(BACKGROUND_REGEX, "")
     }
 
-    return timeMatchResults
-      .map { timeMatchResult ->
-        val min = timeMatchResult.groupValues[1].toLongOrNull() ?: 0L
-        val sec = timeMatchResult.groupValues[2].toLongOrNull() ?: 0L
-        val milString = timeMatchResult.groupValues[3]
-        var mil = milString.toLongOrNull() ?: 0L
-        if (milString.length == 2) {
-          mil *= 10
-        }
-        val time = min * DateUtils.MINUTE_IN_MILLIS + sec * DateUtils.SECOND_IN_MILLIS + mil
-        LyricsEntry(time, text, words, agent = agent, isBackground = isBackground)
-      }
-      .toList()
+    return LyricsTiming.stampsOf(times)
+      .map { time -> LyricsEntry(time, text, words, agent = agent, isBackground = isBackground) }
   }
 
   fun findCurrentLineIndex(

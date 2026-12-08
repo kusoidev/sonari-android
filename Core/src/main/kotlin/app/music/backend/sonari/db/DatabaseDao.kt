@@ -28,6 +28,7 @@ import app.music.backend.sonari.db.entities.AlbumWithSongs
 import app.music.backend.sonari.db.entities.Artist
 import app.music.backend.sonari.db.entities.ArtistEntity
 import app.music.backend.sonari.db.entities.BeatInfoEntity
+import app.music.backend.sonari.db.entities.DeletedSongEntity
 import app.music.backend.sonari.db.entities.Event
 import app.music.backend.sonari.db.entities.EventWithSong
 import app.music.backend.sonari.db.entities.FormatEntity
@@ -427,6 +428,11 @@ interface DatabaseDao {
     offset: Int = 0,
     toTimeStamp: Long? = LocalDateTime.now().toInstant(ZoneOffset.UTC).toEpochMilli(),
   ): Flow<List<SongWithStats>>
+
+  /** The video songs in the library, newest first: their own place, apart from the songs. */
+  @Transaction
+  @Query("SELECT * FROM song WHERE isVideo = 1 ORDER BY rowid DESC")
+  fun videos(): Flow<List<Song>>
 
   @Transaction
   @RewriteQueriesToDropUnusedColumns
@@ -1505,7 +1511,17 @@ interface DatabaseDao {
 
   @Query("SELECT * FROM artist WHERE id = :id LIMIT 1") fun getArtistById(id: String): ArtistEntity?
 
-  @Insert(onConflict = OnConflictStrategy.IGNORE) fun insert(song: SongEntity): Long
+  @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertInternal(song: SongEntity): Long
+
+  /**
+   * Writes a song row, unless the user deleted that song.
+   *
+   * Every path that stores a song comes through here — a browse, a search result, a playlist sync,
+   * a download repair, a scan — so a delete holds wherever the song turns up again, and it holds
+   * after the app is killed because the mark is a row of its own in this database.
+   */
+  fun insert(song: SongEntity): Long =
+    if (isSongDeleted(song.id)) -1L else insertInternal(song)
 
   @Insert(onConflict = OnConflictStrategy.IGNORE) fun insert(artist: ArtistEntity)
 
@@ -1574,6 +1590,8 @@ interface DatabaseDao {
     mediaMetadata: MediaMetadata,
     block: (SongEntity) -> SongEntity = { it },
   ) {
+    // The row itself is refused below when the song was deleted, and with it the artists that
+    // would otherwise be left pointing at nothing.
     if (insert(mediaMetadata.toSongEntity().let(block)) == -1L) return
 
     mediaMetadata.artists.forEachIndexed { index, artist ->
@@ -1800,7 +1818,13 @@ interface DatabaseDao {
   @Query("SELECT * FROM beat_info WHERE songId = :songId")
   fun beatInfo(songId: String): BeatInfoEntity?
 
-  @Upsert fun upsert(song: SongEntity)
+  @Upsert fun upsertInternal(song: SongEntity)
+
+  /** Same rule as [insert]: an upsert cannot bring a deleted song back either. */
+  fun upsert(song: SongEntity) {
+    if (isSongDeleted(song.id)) return
+    upsertInternal(song)
+  }
 
   @Delete fun delete(song: SongEntity)
 
@@ -1875,6 +1899,34 @@ interface DatabaseDao {
   @Query("DELETE FROM playCount WHERE song NOT IN (SELECT id FROM song)") fun prunePlayCounts()
 
   @Query("DELETE FROM song WHERE id IN (:songIds)") fun deleteSongsByIds(songIds: List<String>)
+
+  /**
+   * Whether the user deleted this song. Kept in the database itself, written with the delete, so it
+   * outlives the process and cannot be forgotten by anything that only lives in memory.
+   */
+  @Query("SELECT EXISTS(SELECT 1 FROM deleted_song WHERE songId = :songId)")
+  fun isSongDeleted(songId: String): Boolean
+
+  @Query("SELECT songId FROM deleted_song") fun deletedSongIds(): List<String>
+
+  @Insert(onConflict = OnConflictStrategy.IGNORE) fun markSongDeleted(song: DeletedSongEntity)
+
+  @Query("DELETE FROM deleted_song WHERE songId = :songId") fun unmarkSongDeleted(songId: String)
+
+  /** Deletes the song for good: the mark goes in first, in the same transaction as the rows. */
+  @Transaction
+  fun deleteSongPermanently(songId: String) {
+    markSongDeleted(DeletedSongEntity(songId, System.currentTimeMillis()))
+    deleteSongsCompletely(listOf(songId))
+  }
+
+  @Transaction
+  fun deleteSongsPermanently(songIds: List<String>) {
+    if (songIds.isEmpty()) return
+    val now = System.currentTimeMillis()
+    songIds.forEach { markSongDeleted(DeletedSongEntity(it, now)) }
+    deleteSongsCompletely(songIds)
+  }
 
   @Query("DELETE FROM playlist_song_map WHERE songId IN (:songIds)")
   fun deletePlaylistSongMapsBySongIds(songIds: List<String>)

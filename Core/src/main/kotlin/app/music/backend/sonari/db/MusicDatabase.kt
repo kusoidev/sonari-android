@@ -25,6 +25,7 @@ import app.music.backend.sonari.db.entities.AlbumArtistMap
 import app.music.backend.sonari.db.entities.AlbumEntity
 import app.music.backend.sonari.db.entities.ArtistEntity
 import app.music.backend.sonari.db.entities.BeatInfoEntity
+import app.music.backend.sonari.db.entities.DeletedSongEntity
 import app.music.backend.sonari.db.entities.Event
 import app.music.backend.sonari.db.entities.FormatEntity
 import app.music.backend.sonari.db.entities.LyricsEntity
@@ -88,6 +89,7 @@ class MusicDatabase(
   entities =
     [
       SongEntity::class,
+      DeletedSongEntity::class,
       ArtistEntity::class,
       AlbumEntity::class,
       PlaylistEntity::class,
@@ -115,7 +117,7 @@ class MusicDatabase(
       SortedSongAlbumMap::class,
       PlaylistSongMapPreview::class,
     ],
-  version = 48,
+  version = 49,
   exportSchema = true,
   autoMigrations =
     [
@@ -154,6 +156,7 @@ class MusicDatabase(
       AutoMigration(from = 41, to = 42, spec = Migration41To42::class),
       AutoMigration(from = 46, to = 47, spec = Migration46To47Spec::class),
       AutoMigration(from = 47, to = 48, spec = Migration47To48Spec::class),
+      AutoMigration(from = 48, to = 49),
     ],
 )
 @TypeConverters(Converters::class)

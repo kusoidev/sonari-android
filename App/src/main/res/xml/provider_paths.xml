@@ -9,4 +9,11 @@
     <external-cache-path
         name="external_cache"
         path="." />
+    <!-- Exported logs: reachable by a file manager, so the path shown in Settings can be opened. -->
+    <external-files-path
+        name="external_files_dir"
+        path="." />
+    <files-path
+        name="files"
+        path="." />
 </paths>

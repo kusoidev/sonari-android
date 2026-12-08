@@ -157,6 +157,7 @@ import app.music.backend.sonari.constants.PlayerBackgroundStyle
 import app.music.backend.sonari.constants.PlayerBackgroundStyleKey
 import app.music.backend.sonari.constants.TranslateLanguageKey
 import app.music.backend.sonari.constants.TranslateModeKey
+import app.music.backend.sonari.db.entities.LyricsEntity
 import app.music.backend.sonari.db.entities.LyricsEntity.Companion.LYRICS_NOT_FOUND
 import app.music.backend.sonari.lyrics.LyricsEntry
 import app.music.backend.sonari.lyrics.LyricsTranslationHelper
@@ -534,6 +535,37 @@ fun Lyrics(
     }
   }
 
+  // Translate again: the same words, asked for a second time, because the first answer came out
+  // wrong. The store of lines the phone already has is bypassed for it.
+  LaunchedEffect(showLyrics, lines.size) {
+    LyricsTranslationHelper.retranslateTrigger.collect {
+      val effectiveApiKey = if (aiProvider == "DeepL") deeplApiKey else openRouterApiKey
+      val hasCredentials = aiProvider == "Google" || effectiveApiKey.isNotBlank()
+      if (showLyrics && lines.isNotEmpty() && hasCredentials) {
+        LyricsTranslationHelper.translateLyrics(
+          lyrics = lines,
+          targetLanguage = translateLanguage,
+          apiKey = openRouterApiKey,
+          baseUrl = openRouterBaseUrl,
+          model = openRouterModel,
+          mode = translateMode,
+          scope = scope,
+          context = context,
+          provider = aiProvider,
+          deeplApiKey = deeplApiKey,
+          deeplFormality = deeplFormality,
+          useStreaming = true,
+          songId = currentSong?.id ?: "",
+          database = database,
+          forceRefresh = true
+        )
+      } else if (!hasCredentials) {
+        Toast.makeText(context, context.getString(R.string.ai_api_key_required), Toast.LENGTH_SHORT)
+          .show()
+      }
+    }
+  }
+
   val expressiveAccent = Color.White
   val textColor = Color.White
 
@@ -556,6 +588,7 @@ fun Lyrics(
   var showProgressDialog by remember { mutableStateOf(false) }
   var showShareDialog by remember { mutableStateOf(false) }
   var shareDialogData by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+
 
   var showColorPickerDialog by remember { mutableStateOf(false) }
   var previewBackgroundColor by remember { mutableStateOf(Color(0xFF242424)) }
