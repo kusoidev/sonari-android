@@ -33,8 +33,8 @@ android {
     applicationId = "com.kusoi.sonari"
     minSdk = 26
     targetSdk = 36
-    versionCode = 185
-    versionName = "1.11.0"
+    versionCode = 191
+    versionName = "1.11.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     vectorDrawables.useSupportLibrary = true
@@ -322,7 +322,7 @@ dependencies {
   annotationProcessor("org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.20")
 
   implementation(project(":Innertube"))
-  implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.7.0")
+  implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.14.0")
 
   implementation(project(":Lyrics"))
   implementation(project(":LyricsProviders"))
