@@ -148,8 +148,10 @@ object YouLyPlus {
     try {
       val remaining = jobs.toMutableList()
       while (remaining.isNotEmpty()) {
-        val lrc = select { remaining.forEach { deferred -> deferred.onAwait { it } } }
-        remaining.removeAll { it.isCompleted }
+        val (completed, response) =
+          select { remaining.forEach { deferred -> deferred.onAwait { deferred to it } } }
+        remaining.remove(completed)
+        val lrc = response
         if (!lrc.isNullOrBlank()) callback(lrc)
       }
     } finally {
