@@ -639,6 +639,21 @@
             android:noHistory="true"
             android:theme="@style/Theme.Metrolist.Transparent" />
 
+        <receiver
+            android:name=".widget.NowPlayingWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_now_playing_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.music.backend.sonari.widget.nowplaying.PREVIOUS" />
+                <action android:name="app.music.backend.sonari.widget.nowplaying.PLAY_PAUSE" />
+                <action android:name="app.music.backend.sonari.widget.nowplaying.NEXT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/now_playing_widget_info" />
+        </receiver>
+
         <!-- Music Recognizer Widget -->
         <receiver
             android:name=".widget.MusicRecognizerWidgetReceiver"
