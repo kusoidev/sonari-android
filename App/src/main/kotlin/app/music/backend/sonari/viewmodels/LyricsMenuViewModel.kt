@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import app.music.backend.sonari.db.MusicDatabase
-import app.music.backend.sonari.db.entities.LyricsEntity
 import app.music.backend.sonari.db.entities.Song
 import app.music.backend.sonari.lyrics.LyricsHelper
 import app.music.backend.sonari.lyrics.LyricsResult
@@ -20,7 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 @HiltViewModel
 class LyricsMenuViewModel
@@ -83,20 +81,7 @@ constructor(
     job = null
   }
 
-  fun refetchLyrics(
-    mediaMetadata: MediaMetadata,
-    lyricsEntity: LyricsEntity?,
-  ) {
-    database.query {
-      lyricsEntity?.let(::delete)
-      val lyricsWithProvider = runBlocking { lyricsHelper.getLyrics(mediaMetadata) }
-      upsert(
-        LyricsEntity(
-          mediaMetadata.id,
-          lyricsWithProvider.lyrics ?: "",
-          lyricsWithProvider.providerName
-        )
-      )
-    }
+  fun refetchLyrics(mediaMetadata: MediaMetadata) {
+    viewModelScope.launch(Dispatchers.IO) { lyricsHelper.ensureLyrics(mediaMetadata) }
   }
 }
