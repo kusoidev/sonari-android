@@ -29,6 +29,10 @@ object Paxsenix {
   @Volatile private var client: HttpClient? = null
   private var appVersion: String = "Unknown"
 
+  /** Whether [init] has run; the HttpClient is single-use and must not be created lazily per call. */
+  val isInitialized: Boolean
+    get() = client != null
+
   fun init(context: Context) {
     if (client != null) return
 
@@ -148,8 +152,10 @@ object Paxsenix {
     try {
       val remaining = jobs.toMutableList()
       while (remaining.isNotEmpty()) {
-        val (_, lrcPair) = select { remaining.forEach { deferred -> deferred.onAwait { it } } }
-        remaining.removeAll { it.isCompleted }
+        val (completed, response) =
+          select { remaining.forEach { deferred -> deferred.onAwait { deferred to it } } }
+        remaining.remove(completed)
+        val (_, lrcPair) = response
         val (lrc, hasWordTimings) = lrcPair
         if (lrc.isNotEmpty()) {
           if (hasWordTimings) {
@@ -363,9 +369,10 @@ object Paxsenix {
     try {
       val remaining = jobs.toMutableList()
       while (remaining.isNotEmpty()) {
-        val (lrc, hasWordTimings) =
-          select { remaining.forEach { deferred -> deferred.onAwait { it } } }
-        remaining.removeAll { it.isCompleted }
+        val (completed, response) =
+          select { remaining.forEach { deferred -> deferred.onAwait { deferred to it } } }
+        remaining.remove(completed)
+        val (lrc, hasWordTimings) = response
         if (lrc.isNotEmpty()) {
           if (hasWordTimings) {
             callback(lrc)
