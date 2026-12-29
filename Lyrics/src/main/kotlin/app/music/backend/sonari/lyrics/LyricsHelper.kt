@@ -1,146 +1,96 @@
 package app.music.backend.sonari.lyrics
 
 import android.content.Context
-import android.util.LruCache
-import dagger.hilt.android.qualifiers.ApplicationContext
-import app.music.backend.sonari.constants.FetchFasterLyricsKey
-import app.music.backend.sonari.db.entities.LyricsEntity.Companion.LYRICS_NOT_FOUND
+import app.music.backend.sonari.constants.LyricsProviderOrderKey
+import app.music.backend.sonari.db.MusicDatabase
+import app.music.backend.sonari.db.entities.LyricsEntity
 import app.music.backend.sonari.models.MediaMetadata
-import app.music.backend.sonari.playback.LyricsWithProvider
 import app.music.backend.sonari.utils.NetworkConnectivityObserver
 import app.music.backend.sonari.utils.dataStore
+import app.music.backend.sonari.utils.get
 import app.music.backend.sonari.utils.reportException
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
 
+@Singleton
 class LyricsHelper
 @Inject
 constructor(
   @ApplicationContext private val context: Context,
   private val networkConnectivity: NetworkConnectivityObserver,
+  private val database: MusicDatabase,
 ) {
-
-  private suspend fun resolveLyricsProviders(): List<LyricsProvider> {
-    val defaultOrder = LyricsProviderRegistry.getDefaultProviderOrder()
-    return defaultOrder.mapNotNull { LyricsProviderRegistry.getProviderByName(it) }
-  }
-
-  private val cache = LruCache<String, List<LyricsResult>>(MAX_CACHE_SIZE)
-  private val inFlightRequests = ConcurrentHashMap<String, Deferred<LyricsWithProvider>>()
+  private val inFlight = ConcurrentHashMap<String, Deferred<LyricsResult?>>()
   private val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-  private var currentLyricsJob: Job? = null
 
-  suspend fun getLyrics(mediaMetadata: MediaMetadata): LyricsWithProvider {
-    currentLyricsJob?.cancel()
-
-    val cached = cache.get(mediaMetadata.id)?.firstOrNull()
-    if (cached != null) {
-      return LyricsWithProvider(cached.lyrics, cached.providerName)
-    }
-
-    val isNetworkAvailable =
-      try {
-        networkConnectivity.isCurrentlyConnected()
-      } catch (e: Exception) {
-        true
-      }
-
-    if (!isNetworkAvailable) {
-      return LyricsWithProvider(LYRICS_NOT_FOUND, "Unknown")
-    }
-
-    // Shared fetches live in fetchScope, not the first caller's scope, so one caller being
-    // cancelled (e.g. collectLatest on a song switch) can't fail the others awaiting it.
-    val created =
-      fetchScope.async(start = CoroutineStart.LAZY) { fetchFirstSyncedLyrics(mediaMetadata) }
-    val existing = inFlightRequests.putIfAbsent(mediaMetadata.id, created)
-    val shared =
-      existing
-        ?: created.also {
-          it.invokeOnCompletion { inFlightRequests.remove(mediaMetadata.id, created) }
-          it.start()
+  private fun resolveLyricsProviders(): List<LyricsProvider> {
+    val saved = LyricsProviderRegistry.deserializeProviderOrder(context.dataStore[LyricsProviderOrderKey].orEmpty())
+    return (saved + LyricsProviderRegistry.getDefaultProviderOrder()).distinct()
+      .mapNotNull { LyricsProviderRegistry.getProviderByName(it) }
+      .filter { provider ->
+        try {
+          provider.isEnabled(context)
+        } catch (e: Exception) {
+          reportException(e)
+          false
         }
-    if (existing != null) created.cancel()
-    return shared.await()
+      }
   }
 
-  private suspend fun fetchFirstSyncedLyrics(mediaMetadata: MediaMetadata): LyricsWithProvider {
-    val providers = resolveLyricsProviders()
-    if (providers.isEmpty()) return LyricsWithProvider(LYRICS_NOT_FOUND, "Unknown")
-
-    return coroutineScope {
-      val channel = Channel<LyricsWithProvider?>(providers.size)
-      providers.forEach { provider ->
-        launch {
-          val lyrics = fetchLyricsFromProvider(provider, mediaMetadata)
-          val result =
-            lyrics
-              ?.takeIf { it != LYRICS_NOT_FOUND && it.isNotBlank() }
-              ?.let { LyricsWithProvider(it, provider.name) }
-          channel.send(result)
-        }
-      }
-
-      val receivedUnsynced = mutableListOf<LyricsWithProvider>()
-      repeat(providers.size) {
-        val result = channel.receive() ?: return@repeat
-        if (result.lyrics?.let(LyricsUtils::hasSyncedLyrics) == true) {
-          coroutineContext.cancelChildren()
-          cache.put(mediaMetadata.id, listOf(LyricsResult(result.providerName, result.lyrics.orEmpty())))
-          return@coroutineScope result
-        }
-        receivedUnsynced.add(result)
-      }
-
-      val best = receivedUnsynced.firstOrNull() ?: LyricsWithProvider(LYRICS_NOT_FOUND, "Unknown")
-      if (best.lyrics != null && best.lyrics != LYRICS_NOT_FOUND) {
-        cache.put(mediaMetadata.id, listOf(LyricsResult(best.providerName, best.lyrics.orEmpty())))
-      }
-      best
+  private suspend fun fetch(request: LyricsRequest): LyricsResult? {
+    val created = fetchScope.async(start = CoroutineStart.LAZY) { request.best(resolveLyricsProviders()) }
+    val existing = inFlight.putIfAbsent(request.id, created)
+    if (existing != null) {
+      created.cancel()
+      return existing.await()
     }
+    created.invokeOnCompletion { inFlight.remove(request.id, created) }
+    created.start()
+    return created.await()
   }
 
-  private suspend fun fetchLyricsFromProvider(
-    provider: LyricsProvider,
-    mediaMetadata: MediaMetadata,
-  ): String? =
-    withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
-      try {
-        provider
-          .getLyrics(
-            mediaMetadata.id,
-            mediaMetadata.title,
-            mediaMetadata.artists.joinToString { it.name },
-            mediaMetadata.duration,
-            mediaMetadata.album?.title,
-          )
-          .getOrElse {
-            if (it is CancellationException) throw it
-            reportException(it)
-            null
-          }
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        reportException(e)
-        null
-      }
+  suspend fun ensureLyrics(metadata: MediaMetadata) =
+    ensureLyrics(
+      metadata.id,
+      metadata.title,
+      metadata.artists.joinToString { it.name },
+      metadata.duration,
+      metadata.album?.title,
+    )
+
+  suspend fun ensureLyrics(
+    mediaId: String,
+    title: String,
+    artist: String,
+    duration: Int,
+    album: String?,
+  ): Unit = withContext(Dispatchers.IO) {
+    val existing = database.lyricsOnce(mediaId)
+    if (existing.hasSavedLyrics()) return@withContext
+    val request = LyricsRequest(mediaId, normalizeLyricsQuery(title, artist), duration, album)
+    val best = if (networkConnectivity.isCurrentlyConnected()) fetch(request) else null
+    if (best == null && existing != null) return@withContext
+    val selected = LyricsEntity(
+      mediaId,
+      best?.lyrics ?: LyricsEntity.LYRICS_NOT_FOUND,
+      best?.providerName ?: "Unknown",
+    )
+    database.withTransaction {
+      // Recheck under the write lock: the user may have edited the lyrics during the search.
+      if (!lyricsOnce(mediaId).hasSavedLyrics()) upsert(selected)
     }
+  }
 
   suspend fun getAllLyrics(
     mediaId: String,
@@ -149,62 +99,10 @@ constructor(
     duration: Int,
     album: String? = null,
     callback: (LyricsResult) -> Unit,
-  ) {
-    currentLyricsJob?.cancel()
-
-    val cacheKey = "$songArtists-$songTitle".replace(" ", "")
-    cache.get(cacheKey)?.let { results ->
-      results.forEach { callback(it) }
-      return
-    }
-
-    val isNetworkAvailable =
-      try {
-        networkConnectivity.isCurrentlyConnected()
-      } catch (e: Exception) {
-        true
-      }
-
-    if (!isNetworkAvailable) {
-      return
-    }
-
-    val allResult = java.util.concurrent.CopyOnWriteArrayList<LyricsResult>()
-    val providers = resolveLyricsProviders()
-    currentLyricsJob =
-      CoroutineScope(SupervisorJob()).launch {
-        val jobs =
-          providers.mapNotNull { provider ->
-            if (provider.isEnabled(context)) {
-              launch {
-                try {
-                  provider.getAllLyrics(mediaId, songTitle, songArtists, duration, album) { lyrics
-                    ->
-                    val result = LyricsResult(provider.name, lyrics)
-                    allResult += result
-                    callback(result)
-                  }
-                } catch (e: Exception) {
-                  reportException(e)
-                }
-              }
-            } else null
-          }
-        jobs.forEach { it.join() }
-        cache.put(cacheKey, allResult.toList())
-      }
-
-    currentLyricsJob?.join()
-  }
-
-  fun cancelCurrentLyricsJob() {
-    currentLyricsJob?.cancel()
-    currentLyricsJob = null
-  }
-
-  companion object {
-    private const val MAX_CACHE_SIZE = 20
-    private const val PROVIDER_TIMEOUT_MS = 5_000L
+  ) = coroutineScope {
+    if (!networkConnectivity.isCurrentlyConnected()) return@coroutineScope
+    val request = LyricsRequest(mediaId, normalizeLyricsQuery(songTitle, songArtists), duration, album)
+    resolveLyricsProviders().forEach { provider -> launch { request.collect(provider, callback) } }
   }
 }
 
