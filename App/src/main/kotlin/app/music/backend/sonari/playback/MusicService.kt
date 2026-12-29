@@ -133,7 +133,6 @@ import app.music.backend.sonari.db.MusicDatabase
 import app.music.backend.sonari.db.entities.BeatInfoEntity
 import app.music.backend.sonari.db.entities.Event
 import app.music.backend.sonari.db.entities.FormatEntity
-import app.music.backend.sonari.db.entities.LyricsEntity
 import app.music.backend.sonari.db.entities.RelatedSongMap
 import app.music.backend.sonari.db.entities.Song
 import app.music.backend.sonari.di.DownloadCache
@@ -1100,20 +1099,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         mediaMetadata to showLyrics
       }
       .collectLatest(scope) { (mediaMetadata, showLyrics) ->
-        if (
-          showLyrics && mediaMetadata != null && database.lyrics(mediaMetadata.id).first() == null
-        ) {
-          val lyricsWithProvider = lyricsHelper.getLyrics(mediaMetadata)
-          database.query {
-            upsert(
-              LyricsEntity(
-                id = mediaMetadata.id,
-                lyrics = lyricsWithProvider.lyrics ?: "",
-                provider = lyricsWithProvider.providerName,
-              ),
-            )
-          }
-        }
+        if (showLyrics && mediaMetadata != null) lyricsHelper.ensureLyrics(mediaMetadata)
       }
 
     dataStore.data
@@ -6253,15 +6239,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
                       duration = dbSong.song.duration,
                       thumbnailUrl = dbSong.thumbnailUrl
                     )
-                  val lyricsResult = lyricsHelper.getLyrics(metadata)
-                  database.query {
-                    upsert(
-                      app.music.backend.sonari.db.entities.LyricsEntity(
-                        id = mediaId,
-                        lyrics = lyricsResult.lyrics ?: ""
-                      )
-                    )
-                  }
+                  lyricsHelper.ensureLyrics(metadata)
                   Timber.tag(TAG).d("Preloaded lyrics for $mediaId")
                 }
               }
