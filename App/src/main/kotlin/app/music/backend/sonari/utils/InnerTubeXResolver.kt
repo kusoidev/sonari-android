@@ -77,10 +77,8 @@ object InnerTubeXResolver {
   }
 
   /**
-   * Pays the cold costs before a track needs them: the player config, the EJS solver (8.7s in
-   * QuickJS when zemer-cipher lacks the player's hash), and the BotGuard WebView behind WEB_REMIX's
-   * PoToken. Measured cold, those put an age-restricted track 15-20s from first audio when paid on
-   * the play path.
+   * Pays the cold costs before a track needs them: the player config and the BotGuard WebView
+   * behind the signed-out clients' PoToken.
    */
   private fun warm(delayMs: Long) {
     warmup?.cancel()
@@ -104,34 +102,7 @@ object InnerTubeXResolver {
   }
 
   /**
-   * EJS preprocessed players, kept across processes. Solving a player from scratch is the 8.7s
-   * step; a preprocessed one is reused per player version, so only the first launch after YouTube
-   * rotates its player pays it.
-   */
-  private fun readPlayer(key: String): String? =
-    playerDir?.let { File(it, key) }?.takeIf { it.isFile }?.readText()
-
-  private fun writePlayer(key: String, value: String?) {
-    val dir = playerDir ?: return
-    val file = File(dir, key)
-    if (value == null) {
-      file.delete()
-      return
-    }
-    val tmp = File(dir, "$key.tmp")
-    tmp.writeText(value)
-    tmp.renameTo(file)
-    // Players rotate every few days; only the newest are worth their megabytes.
-    dir
-      .listFiles()
-      ?.filter { !it.name.endsWith(".tmp") }
-      ?.sortedByDescending { it.lastModified() }
-      ?.drop(KEPT_PLAYERS)
-      ?.forEach { it.delete() }
-  }
-
-  /**
-   * BotGuard PoTokens minted in a hidden WebView; what WEB_REMIX needs for age-restricted tracks.
+   * BotGuard PoTokens minted in a hidden WebView; what the signed-out clients need.
    */
   private val tokenProvider =
     object : TokenProvider {
@@ -183,9 +154,9 @@ object InnerTubeXResolver {
       else
         event.details.entries.joinToString(prefix = " [", postfix = "]") { "${it.key}=${it.value}" }
     val line = "ITX ${event.tag}: ${event.message}$details"
-    if (event.level == InnerTubeLogLevel.INFO || event.level == InnerTubeLogLevel.DEBUG)
-      Timber.tag(TAG).d(line)
-    else Timber.tag(TAG).w(line)
+    if (event.level == InnerTubeLogLevel.ERROR || event.level == InnerTubeLogLevel.WARN)
+      Timber.tag(TAG).w(line)
+    else Timber.tag(TAG).d(line)
   }
 
   private val repository =
@@ -263,7 +234,12 @@ object InnerTubeXResolver {
         videoId = videoId,
         hints =
           ContentHints()
-            .withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true),
+            .withStreamCapabilities(
+              allowHls = false,
+              allowSabr = false,
+              allowBoundedRange = true,
+              allowProgressive = false,
+            ),
         excludedClients = excludedFor(videoId) + skipClients,
         audioQuality =
           when {
@@ -342,5 +318,4 @@ object InnerTubeXResolver {
   private const val MAX_REMEMBERED = 64
   /** Off the cold-start path; the first tap on a track is rarely sooner. */
   private const val WARM_DELAY_MS = 2_000L
-  private const val KEPT_PLAYERS = 3
 }
