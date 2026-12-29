@@ -35,9 +35,8 @@ import java.io.File
  * AppWidgetProvider for the Music Recognizer Widget.
  *
  * Sizes:
- * - 1×1 (minWidth < 110dp): Only the animated mic circle
- * - 1×3 (minWidth 110–229dp): Album art + song info + mic button (compact)
- * - 1×4 (minWidth ≥ 230dp): Album art + song info + mic button (wide, default)
+ * - 2×1 (minWidth 110–229dp): Album art + song info + mic button (compact)
+ * - 3×1+ (minWidth ≥ 230dp): Album art + song info + mic button (wide)
  *
  * Click behaviour:
  * - Mic button → start / stop recognition
@@ -172,29 +171,28 @@ class MusicRecognizerWidgetReceiver : AppWidgetProvider() {
       val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
 
       val views =
-        when {
-          minWidth < 110 -> createTinyViews(context, state, pulseFrame)
-          minWidth < 230 ->
-            createCompactViews(
-              context,
-              state,
-              songTitle,
-              artistName,
-              errorMessage,
-              albumArtBitmap,
-              pulseFrame
-            )
-          else ->
-            createWideViews(
-              context,
-              state,
-              songTitle,
-              artistName,
-              errorMessage,
-              albumArtBitmap,
-              pulseFrame
-            )
-        }
+          when {
+            minWidth < 230 ->
+              createCompactViews(
+                context,
+                state,
+                songTitle,
+                artistName,
+                errorMessage,
+                albumArtBitmap,
+                pulseFrame
+              )
+            else ->
+              createWideViews(
+                context,
+                state,
+                songTitle,
+                artistName,
+                errorMessage,
+                albumArtBitmap,
+                pulseFrame
+              )
+          }
 
       appWidgetManager.updateAppWidget(widgetId, views)
     }
