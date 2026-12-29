@@ -552,6 +552,8 @@
     <string name="widget_square_desc">Minimal square player na may makulay na kumikinang na mga kontrol</string>
     <string name="widget_showcase_name">Sonari Showcase (4×4)</string>
     <string name="widget_showcase_desc">Pinalawak na hero card na may buong artwork na banner at may brand na header</string>
+    <string name="widget_tiny_name">Sonari Tiny (1×2)</string>
+    <string name="widget_tiny_desc">Compact 1×2 player with artwork and playback controls</string>
     <string name="widget_slim_name">Sonari Pill (4×1)</string>
     <string name="widget_slim_desc">Ultra-compact horizontal strip na may live na pag-usad ng playback</string>
     <string name="widget_vinyl_name">Sonari Vinyl Disc (Kuwadrado)</string>
@@ -959,7 +961,7 @@
     <string name="local_songs_no_matches_title">Walang tumutugmang mga lokal na kanta</string>
     <string name="local_songs_empty_desc">Buksan ang mga setting mula sa itaas na bar at magpatakbo ng pag-scan ng device upang mahanap ang offline na audio sa device na ito.</string>
     <string name="local_songs_no_matches_desc">Sumubok ng ibang kanta, artist, o pangalan ng album.</string>
-    <string name="widget_recognizer_name">Sonari Recognizer (1×1)</string>
+    <string name="widget_recognizer_name">Sonari Recognizer (2×1)</string>
     <string name="widget_recognizer_description">Tukuyin ang mga kantang tumutugtog sa paligid mo nang direkta mula sa iyong home screen</string>
     <string name="widget_recognizer_tap_to_search">I-tap para tumukoy ng kanta</string>
     <string name="widget_recognizer_listening">Nakikinig...</string>
