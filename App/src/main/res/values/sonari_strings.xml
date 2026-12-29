@@ -1065,9 +1065,19 @@
     <string name="local_songs_no_matches_title">No matching local songs</string>
     <string name="local_songs_empty_desc">Open settings from the top bar and run a device scan to find offline audio on this device.</string>
     <string name="local_songs_no_matches_desc">Try a different song, artist, or album name.</string>
+    <string name="widget_tiny_name">Sonari Tiny (1×2)</string>
+    <string name="widget_tiny_desc">Compact 1×2 player with artwork and playback controls</string>
     <!-- Music Recognizer Widget strings -->
-    <string name="widget_recognizer_name">Sonari Recognizer (1×1)</string>
-    <string name="widget_recognizer_description">Identify songs playing around you directly from your home screen</string>
+    <string name="widget_recognizer_name">Sonari Music Recognition</string>
+    <string name="widget_recognizer_description">Identify songs playing around you</string>
+    <string name="widget_now_playing_name">Sonari Now Playing</string>
+    <string name="widget_now_playing_description">See the current song and control playback from your home screen</string>
+    <string name="widget_now_playing_empty">Nothing playing</string>
+    <string name="widget_now_playing_artist_empty">Start playback in Sonari</string>
+    <string name="widget_now_playing_previous">Previous track</string>
+    <string name="widget_now_playing_next">Next track</string>
+    <string name="widget_now_playing_pause">Pause</string>
+    <string name="widget_now_playing_play">Play</string>
     <string name="widget_recognizer_tap_to_search">Tap to identify a song</string>
     <string name="widget_recognizer_listening">Listening…</string>
     <string name="widget_recognizer_processing">Identifying…</string>
