@@ -213,6 +213,16 @@ constructor(
       }
     }
 
+    // 10. Sonari Tiny (1x2)
+    val tinyComponent = ComponentName(context, SonariTinyWidgetReceiver::class.java)
+    val tinyWidgetIds = appWidgetManager.getAppWidgetIds(tinyComponent)
+    if (tinyWidgetIds.isNotEmpty()) {
+      val tinyViews = createTinyStripRemoteViews(title, artist, roundedAlbumArt, isPlaying)
+      tinyWidgetIds.forEach { widgetId ->
+        appWidgetManager.updateAppWidget(widgetId, tinyViews)
+      }
+    }
+
     // Vinyl Rotation Calculation (33 1/3 RPM = 1 full spin every 1.8 seconds)
     val vinylAngle = if (isPlaying && duration > 0) {
       ((currentPosition % 1800L).toFloat() / 1800f * 360f)
@@ -1194,6 +1204,28 @@ constructor(
     views.setOnClickPendingIntent(R.id.widget_next_button, getNextIntent())
     views.setOnClickPendingIntent(R.id.widget_cast_button, getOutputSwitcherIntent())
 
+    return views
+  }
+
+  private fun createTinyStripRemoteViews(
+    title: String,
+    artist: String,
+    roundedAlbumArt: Bitmap?,
+    isPlaying: Boolean
+  ): RemoteViews {
+    val views = RemoteViews(context.packageName, R.layout.widget_tiny_strip)
+    views.setTextViewText(R.id.widget_tiny_title, title)
+    views.setImageViewBitmap(R.id.widget_tiny_album_art, roundedAlbumArt ?: getRoundedDefaultIcon(28f))
+    views.setImageViewResource(
+      R.id.widget_tiny_play_pause,
+      if (isPlaying) R.drawable.ic_widget_pause_bold_white else R.drawable.ic_widget_play_bold_white
+    )
+    views.setOnClickPendingIntent(R.id.widget_tiny_root, getNowPlayingIntent())
+    views.setOnClickPendingIntent(R.id.widget_tiny_album_art, getNowPlayingIntent())
+    views.setOnClickPendingIntent(R.id.widget_tiny_title, getNowPlayingIntent())
+    views.setOnClickPendingIntent(R.id.widget_tiny_prev_button, getPreviousIntent())
+    views.setOnClickPendingIntent(R.id.widget_tiny_play_button, getPlayPauseIntent())
+    views.setOnClickPendingIntent(R.id.widget_tiny_next_button, getNextIntent())
     return views
   }
 
