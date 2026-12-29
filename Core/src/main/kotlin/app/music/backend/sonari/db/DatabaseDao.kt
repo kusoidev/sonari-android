@@ -772,6 +772,9 @@ interface DatabaseDao {
   @Query("SELECT * FROM lyrics WHERE id = :id")
   fun lyrics(id: String?): Flow<LyricsEntity?>
 
+  @Query("SELECT * FROM lyrics WHERE id = :id")
+  suspend fun lyricsOnce(id: String): LyricsEntity?
+
   @Transaction
   @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
   @Query(
