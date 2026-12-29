@@ -557,6 +557,8 @@
     <string name="widget_square_desc">Player quadrado mínimo com controles brilhantes e vibrantes</string>
     <string name="widget_showcase_name">Vitrine Sonari (4×4)</string>
     <string name="widget_showcase_desc">Cartão de herói expandido com banner completo e cabeçalho da marca</string>
+    <string name="widget_tiny_name">Sonari Tiny (1×2)</string>
+    <string name="widget_tiny_desc">Compact 1×2 player with artwork and playback controls</string>
     <string name="widget_slim_name">Pílula Sonari (4×1)</string>
     <string name="widget_slim_desc">Faixa horizontal ultracompacta com progresso de reprodução ao vivo</string>
     <string name="widget_vinyl_name">Disco de vinil Sonari (quadrado)</string>
@@ -964,7 +966,7 @@
     <string name="local_songs_no_matches_title">Nenhuma música local correspondente</string>
     <string name="local_songs_empty_desc">Abra as configurações na barra superior e execute uma verificação do dispositivo para encontrar áudio offline neste dispositivo.</string>
     <string name="local_songs_no_matches_desc">Experimente uma música, artista ou nome de álbum diferente.</string>
-    <string name="widget_recognizer_name">Reconhecedor Sonari (1×1)</string>
+    <string name="widget_recognizer_name">Reconhecedor Sonari (2×1)</string>
     <string name="widget_recognizer_description">Identifique músicas tocando ao seu redor diretamente na tela inicial</string>
     <string name="widget_recognizer_tap_to_search">Toque para identificar uma música</string>
     <string name="widget_recognizer_listening">Audição…</string>
