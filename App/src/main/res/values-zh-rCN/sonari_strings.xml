@@ -779,6 +779,8 @@
     <string name="widget_square_desc">带有充满活力的发光控件的最小方形播放器</string>
     <string name="widget_showcase_name">索纳里展示柜 (4×4)</string>
     <string name="widget_showcase_desc">扩展英雄卡，带有完整的艺术品横幅和品牌标题</string>
+    <string name="widget_tiny_name">Sonari Tiny (1×2)</string>
+    <string name="widget_tiny_desc">Compact 1×2 player with artwork and playback controls</string>
     <string name="widget_slim_name">索纳里丸 (4×1)</string>
     <string name="widget_slim_desc">超紧凑水平条带实时播放进度</string>
     <string name="widget_vinyl_name">Sonari 乙烯基圆盘（方形）</string>
@@ -954,7 +956,7 @@
     <string name="local_songs_no_matches_title">没有匹配的本地歌曲</string>
     <string name="local_songs_empty_desc">从顶部栏中打开设置并运行设备扫描以查找该设备上的离线音频。</string>
     <string name="local_songs_no_matches_desc">尝试不同的歌曲、艺术家或专辑名称。</string>
-    <string name="widget_recognizer_name">Sonari识别器（1×1）</string>
+    <string name="widget_recognizer_name">Sonari识别器（2×1）</string>
     <string name="widget_recognizer_description">直接从主屏幕识别您周围播放的歌曲</string>
     <string name="widget_recognizer_tap_to_search">点按即可识别歌曲</string>
     <string name="widget_recognizer_listening">正在听……</string>
