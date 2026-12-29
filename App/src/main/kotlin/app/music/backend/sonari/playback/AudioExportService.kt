@@ -57,6 +57,15 @@ class AudioExportService : Service() {
   private val httpClient = OkHttpClient()
   private val exports = ExportTaskQueue(serviceScope, onIdle = ::finishExports)
 
+  /**
+   * The notification is posted here, before any of `onStartCommand`'s work.
+   *
+   * The system only allows a few seconds between `startForegroundService()` and
+   * `startForeground()`, and a process that is already busy (ffmpeg, playback, a slow wake-up)
+   * can spend that long before `onStartCommand` runs its first line — which is what
+   * `ForegroundServiceDidNotStartInTimeException` means. `onStartCommand` only rewrites the text
+   * once the song is known.
+   */
   override fun onCreate() {
     super.onCreate()
     getSystemService<NotificationManager>()
@@ -67,19 +76,43 @@ class AudioExportService : Service() {
           NotificationManager.IMPORTANCE_LOW,
         )
       )
+    startForeground(NOTIFICATION_ID, exportNotification(getString(R.string.exporting), null, null))
+  }
+
+  private fun exportNotification(
+    title: String,
+    text: String?,
+    cancelIntent: PendingIntent?,
+  ): android.app.Notification {
+    val builder =
+      NotificationCompat.Builder(this, CHANNEL_ID)
+        .setSmallIcon(R.drawable.download)
+        .setContentTitle(title)
+        .setOngoing(true)
+    if (text != null) builder.setContentText(text)
+    if (cancelIntent != null) {
+      builder.addAction(R.drawable.close, getString(R.string.cancel_exports), cancelIntent)
+    }
+    return builder.build()
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == ACTION_CANCEL_ALL) {
       exports.cancelAll()
       httpClient.dispatcher.cancelAll()
-      if (exports.isIdle) finishExports()
+      if (exports.isIdle) {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        finishExports()
+      }
       return START_NOT_STICKY
     }
     val songId = intent?.getStringExtra(EXTRA_SONG_ID)
     val targetDirectoryUri = intent?.getStringExtra(EXTRA_TARGET_DIRECTORY_URI)
     if (songId.isNullOrBlank() || targetDirectoryUri.isNullOrBlank()) {
-      if (exports.isIdle) stopSelf(startId)
+      if (exports.isIdle) {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+      }
       return START_NOT_STICKY
     }
     val songTitle = intent.getStringExtra(EXTRA_SONG_TITLE).orEmpty()
@@ -93,16 +126,12 @@ class AudioExportService : Service() {
         Intent(this, AudioExportService::class.java).setAction(ACTION_CANCEL_ALL),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
-    startForeground(
-      NOTIFICATION_ID,
-      NotificationCompat.Builder(this, CHANNEL_ID)
-        .setSmallIcon(R.drawable.download)
-        .setContentTitle(getString(R.string.exporting))
-        .setContentText(songTitle)
-        .setOngoing(true)
-        .addAction(R.drawable.close, getString(R.string.cancel_exports), cancelIntent)
-        .build(),
-    )
+    // Same id as the notification already in the foreground: this only updates its text.
+    getSystemService<NotificationManager>()
+      ?.notify(
+        NOTIFICATION_ID,
+        exportNotification(getString(R.string.exporting), songTitle, cancelIntent),
+      )
 
     exports.submit(songId) {
       exportSong(
