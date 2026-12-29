@@ -484,8 +484,20 @@ fun LyricsMenu(
               },
               text = stringResource(R.string.refetch),
               onClick = {
-                onDismiss()
-                viewModel.refetchLyrics(mediaMetadataProvider(), lyricsProvider())
+                val saved = lyricsProvider()
+                if (saved == null || saved.lyrics == LyricsEntity.LYRICS_NOT_FOUND) {
+                  viewModel.refetchLyrics(mediaMetadataProvider())
+                  onDismiss()
+                } else {
+                  viewModel.search(
+                    searchMediaMetadata.id,
+                    searchMediaMetadata.title,
+                    searchMediaMetadata.artists.joinToString { it.name },
+                    searchMediaMetadata.duration,
+                    searchMediaMetadata.album?.title,
+                  )
+                  showSearchResultDialog = true
+                }
               }
             ),
             NewAction(
