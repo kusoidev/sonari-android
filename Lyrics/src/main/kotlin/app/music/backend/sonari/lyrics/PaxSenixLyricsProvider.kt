@@ -29,6 +29,9 @@ object PaxSenixLyricsProvider : LyricsProvider {
     album: String?,
   ): Result<String> {
     Timber.tag(TAG).d("getLyrics: title='$title', artist='$artist', duration=$duration")
+    if (!Paxsenix.isInitialized) {
+      return Result.failure(IllegalStateException("Paxsenix was not initialized"))
+    }
     return try {
       Paxsenix.getLyrics(title, artist, duration, album)
     } catch (e: Exception) {
@@ -46,6 +49,7 @@ object PaxSenixLyricsProvider : LyricsProvider {
     callback: (String) -> Unit,
   ) {
     Timber.tag(TAG).d("getAllLyrics called")
+    if (!Paxsenix.isInitialized) return
     try {
       Paxsenix.getAllLyrics(title, artist, duration, album, callback)
     } catch (e: Exception) {
