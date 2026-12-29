@@ -28,16 +28,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dagger.hilt.android.EntryPointAccessors
-import app.music.backend.sonari.LocalDatabase
 import app.music.backend.sonari.LocalPlayerConnection
-import app.music.backend.sonari.db.entities.LyricsEntity
 import app.music.backend.sonari.lyrics.LyricsUtils.parseLyrics
 import app.music.backend.sonari.models.MediaMetadata
 import app.music.backend.sonari.ui.component.shimmer.ShimmerHost
 import app.music.backend.sonari.ui.component.shimmer.TextPlaceholder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
 @Composable
@@ -49,7 +46,6 @@ fun PlayerSyncedLyricsView(
   val playerConnection = LocalPlayerConnection.current ?: return
   val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
   val context = LocalContext.current
-  val database = LocalDatabase.current
   val coroutineScope = rememberCoroutineScope()
 
   LaunchedEffect(mediaMetadata?.id, currentLyrics) {
@@ -57,24 +53,12 @@ fun PlayerSyncedLyricsView(
       delay(500)
       coroutineScope.launch(Dispatchers.IO) {
         try {
-          val existing = database.lyrics(mediaMetadata.id).firstOrNull()
-          if (existing != null) return@launch
           val entryPoint =
             EntryPointAccessors.fromApplication(
               context.applicationContext,
               app.music.backend.sonari.di.LyricsHelperEntryPoint::class.java
             )
-          val lyricsHelper = entryPoint.lyricsHelper()
-          val fetchedLyricsWithProvider = lyricsHelper.getLyrics(mediaMetadata)
-          database.query {
-            upsert(
-              LyricsEntity(
-                mediaMetadata.id,
-                fetchedLyricsWithProvider.lyrics ?: "",
-                fetchedLyricsWithProvider.providerName
-              )
-            )
-          }
+          entryPoint.lyricsHelper().ensureLyrics(mediaMetadata)
         } catch (e: Exception) {
           // Ignore failures
         }
