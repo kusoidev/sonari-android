@@ -93,39 +93,8 @@ object SimpMusicLyrics {
     videoId: String,
     duration: Int = 0,
   ): Result<String> = runCatching {
-    val tracks = getLyricsByVideoId(videoId)
-
-    if (tracks.isEmpty()) {
-      throw IllegalStateException("Lyrics unavailable")
-    }
-
-    // Filter tracks that match duration within tolerance (10 seconds)
-    val validTracks =
-      if (duration > 0) {
-        tracks.filter { track -> abs((track.duration ?: 0) - duration) <= 10 }
-      } else {
-        tracks
-      }
-
-    if (validTracks.isEmpty()) {
-      throw IllegalStateException("Lyrics unavailable")
-    }
-
-    val bestMatch =
-      if (duration > 0 && validTracks.size > 1) {
-        validTracks.minByOrNull { track -> abs((track.duration ?: 0) - duration) }
-      } else {
-        validTracks.firstOrNull()
-      }
-
-    // Prioritize richSyncLyrics for word-by-word sync, then syncedLyrics, then plainLyrics
-    val lyrics =
-      bestMatch?.richSyncLyrics?.takeIf { it.isNotBlank() }
-        ?: bestMatch?.syncedLyrics?.takeIf { it.isNotBlank() }
-        ?: bestMatch?.plainLyrics?.takeIf { it.isNotBlank() }
-        ?: throw IllegalStateException("Lyrics unavailable")
-
-    lyrics
+    candidates(getLyricsByVideoId(videoId), duration).firstOrNull()
+      ?: throw IllegalStateException("Lyrics unavailable")
   }
 
   suspend fun getAllLyrics(
@@ -133,38 +102,25 @@ object SimpMusicLyrics {
     duration: Int = 0,
     callback: (String) -> Unit,
   ) {
-    val tracks = getLyricsByVideoId(videoId)
-    var count = 0
-    var plain = 0
+    candidates(getLyricsByVideoId(videoId), duration).forEach(callback)
+  }
 
-    val sortedTracks =
-      if (duration > 0) {
-        tracks.sortedBy { abs((it.duration ?: 0) - duration) }
-      } else {
-        tracks
-      }
-
-    sortedTracks.forEach { track ->
-      if (count <= 4) {
-        // Check duration match - relaxed to 10 seconds or skip if duration is 0
-        val durationMatch = duration <= 0 || abs((track.duration ?: 0) - duration) <= 10
-
-        // Prioritize richSyncLyrics for word-by-word sync
-        if (track.richSyncLyrics != null && track.richSyncLyrics.isNotBlank() && durationMatch) {
-          count++
-          callback(track.richSyncLyrics)
-        } else if (track.syncedLyrics != null && track.syncedLyrics.isNotBlank() && durationMatch) {
-          count++
-          callback(track.syncedLyrics)
+  internal fun candidates(tracks: List<LyricsData>, duration: Int): List<String> {
+    val matches =
+      tracks
+        .filter { duration <= 0 || it.duration == null || it.duration <= 0 || abs(it.duration - duration) <= 10 }
+        .sortedBy { track ->
+          when {
+            duration <= 0 -> 0
+            track.duration == null || track.duration <= 0 -> Int.MAX_VALUE
+            else -> abs(track.duration - duration)
+          }
         }
-        if (
-          track.plainLyrics != null && track.plainLyrics.isNotBlank() && durationMatch && plain == 0
-        ) {
-          count++
-          plain++
-          callback(track.plainLyrics)
-        }
-      }
-    }
+    // A closer duration is only a tie-breaker within a timing format.
+    return buildList {
+      matches.mapNotNullTo(this) { it.richSyncLyrics?.takeIf(String::isNotBlank) }
+      matches.mapNotNullTo(this) { it.syncedLyrics?.takeIf(String::isNotBlank) }
+      matches.firstNotNullOfOrNull { it.plainLyrics?.takeIf(String::isNotBlank) }?.let(::add)
+    }.distinct()
   }
 }
