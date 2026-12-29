@@ -28,13 +28,11 @@ import app.music.backend.sonari.constants.IpVersionKey
 import app.music.backend.sonari.db.MusicDatabase
 import app.music.backend.sonari.db.entities.ArtistEntity
 import app.music.backend.sonari.db.entities.FormatEntity
-import app.music.backend.sonari.db.entities.LyricsEntity
 import app.music.backend.sonari.db.entities.SongArtistMap
 import app.music.backend.sonari.db.entities.SongEntity
 import app.music.backend.sonari.di.DownloadCache
 import app.music.backend.sonari.di.PlayerCache
-import app.music.backend.sonari.lyrics.LyricsProviderRegistry
-import app.music.backend.sonari.lyrics.LyricsUtils
+import app.music.backend.sonari.lyrics.LyricsHelper
 import app.music.backend.sonari.ui.utils.resize
 import app.music.backend.sonari.utils.YTPlayerUtils
 import app.music.backend.sonari.utils.dataStore
@@ -73,6 +71,7 @@ class DownloadUtil
 constructor(
   @ApplicationContext private val context: Context,
   val database: MusicDatabase,
+  private val lyricsHelper: LyricsHelper,
   val databaseProvider: DatabaseProvider,
   @DownloadCache val downloadCache: SimpleCache,
   @PlayerCache val playerCache: SimpleCache,
@@ -695,39 +694,7 @@ constructor(
   ) {
     if (title.isBlank() || title.equals("Unknown", ignoreCase = true)) return
 
-    val existingLyrics = database.lyrics(mediaId).first()
-    if (
-      existingLyrics?.lyrics?.let {
-        it.isNotBlank() && it != LyricsEntity.LYRICS_NOT_FOUND
-      } == true
-    ) {
-      return
-    }
-
-    val providers =
-      LyricsProviderRegistry.getDefaultProviderOrder().mapNotNull {
-        LyricsProviderRegistry.getProviderByName(it)
-      }
-    var foundLyrics: String? = null
-    var foundProvider: String? = null
-    for (provider in providers) {
-      if (!provider.isEnabled(context)) continue
-      val result = provider.getLyrics(mediaId, title, artist, duration, album).getOrNull()
-      if (
-        result != null &&
-          result != LyricsEntity.LYRICS_NOT_FOUND &&
-          result.isNotBlank()
-      ) {
-        foundLyrics = result
-        foundProvider = provider.name
-        if (LyricsUtils.hasSyncedLyrics(result)) break
-      }
-    }
-    if (foundLyrics != null && foundProvider != null) {
-      database.query {
-        upsert(LyricsEntity(id = mediaId, lyrics = foundLyrics, provider = foundProvider))
-      }
-    }
+    lyricsHelper.ensureLyrics(mediaId, title, artist, duration, album)
   }
 
   private fun downloadDateOf(download: Download): LocalDateTime {
