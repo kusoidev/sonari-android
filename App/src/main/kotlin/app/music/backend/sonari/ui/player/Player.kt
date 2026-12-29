@@ -257,7 +257,6 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -3217,7 +3216,6 @@ fun InlineLyricsView(
   val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
   val lyrics = remember(currentLyrics) { currentLyrics?.lyrics?.trim() }
   val context = LocalContext.current
-  val database = LocalDatabase.current
   val coroutineScope = rememberCoroutineScope()
 
   LaunchedEffect(mediaMetadata?.id) {
@@ -3225,24 +3223,12 @@ fun InlineLyricsView(
       delay(500)
       coroutineScope.launch(Dispatchers.IO) {
         try {
-          val existing = database.lyrics(mediaMetadata.id).firstOrNull()
-          if (existing != null) return@launch
           val entryPoint =
             EntryPointAccessors.fromApplication(
               context.applicationContext,
               app.music.backend.sonari.di.LyricsHelperEntryPoint::class.java
             )
-          val lyricsHelper = entryPoint.lyricsHelper()
-          val lyricsHelperResult = lyricsHelper.getLyrics(mediaMetadata)
-          database.query {
-            upsert(
-              LyricsEntity(
-                mediaMetadata.id,
-                lyricsHelperResult.lyrics ?: "",
-                lyricsHelperResult.providerName
-              )
-            )
-          }
+          entryPoint.lyricsHelper().ensureLyrics(mediaMetadata)
         } catch (e: Exception) {}
       }
     }
