@@ -1283,6 +1283,8 @@ object LyricsUtils {
 
   fun hasSyncedLyrics(lyrics: String): Boolean = parseLyrics(lyrics).any { it.time > 0L }
 
+  fun hasWordSyncedLyrics(lyrics: String): Boolean = parseLyrics(lyrics).any { !it.words.isNullOrEmpty() }
+
   fun parseLyrics(lyrics: String): List<LyricsEntry> {
 
     val unescapedLyrics =
