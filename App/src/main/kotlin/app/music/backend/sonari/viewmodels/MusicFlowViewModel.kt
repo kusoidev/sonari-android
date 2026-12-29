@@ -8,7 +8,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import app.music.backend.sonari.R
 import app.music.backend.sonari.db.MusicDatabase
-import app.music.backend.sonari.db.entities.LyricsEntity
 import app.music.backend.sonari.db.entities.RecommendationExclusionEntity
 import app.music.backend.sonari.lyrics.LyricsHelper
 import app.music.backend.sonari.models.MediaMetadata
@@ -345,15 +344,11 @@ constructor(
 
   private suspend fun fetchLyricsIfMissing(metadata: MediaMetadata) =
     withContext(Dispatchers.IO) {
-      if (database.lyrics(metadata.id).first() != null) return@withContext
-      val result =
-        try {
-          lyricsHelper.getLyrics(metadata)
-        } catch (e: Exception) {
-          if (e is CancellationException) throw e
-          return@withContext
-        }
-      database.query { upsert(LyricsEntity(metadata.id, result.lyrics.orEmpty(), result.providerName)) }
+      try {
+        lyricsHelper.ensureLyrics(metadata)
+      } catch (e: Exception) {
+        if (e is CancellationException) throw e
+      }
     }
 
   private fun prefetchUpcomingLyrics(items: List<MusicFlowItem>, nextIndex: Int) {
@@ -361,17 +356,7 @@ constructor(
     if (!prefs.lyrics || prefs.dataSaver) return
     val nextItem = items.getOrNull(nextIndex) ?: return
     viewModelScope.launch(Dispatchers.IO) {
-      if (database.lyrics(nextItem.songId).first() == null) {
-        try {
-          val metadata = nextItem.song.toMediaMetadata()
-          val result = lyricsHelper.getLyrics(metadata)
-          database.query {
-            upsert(LyricsEntity(metadata.id, result.lyrics.orEmpty(), result.providerName))
-          }
-        } catch (e: Exception) {
-          if (e is CancellationException) throw e
-        }
-      }
+      fetchLyricsIfMissing(nextItem.song.toMediaMetadata())
     }
   }
 
