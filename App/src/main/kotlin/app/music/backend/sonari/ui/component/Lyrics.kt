@@ -1446,7 +1446,7 @@ fun Lyrics(
                     withStyle(style = SpanStyle(color = wordColor, fontWeight = wordWeight)) {
                       append(word.text)
                     }
-                    if (wordIndex < (item.words?.size ?: 0) - 1) append(" ")
+                    if (item.words?.getOrNull(wordIndex + 1)?.joinsPrevious == false) append(" ")
                   }
                 }
                 Text(
@@ -1515,7 +1515,7 @@ fun Lyrics(
                     ) {
                       append(word.text)
                     }
-                    if (wordIndex < (item.words?.size ?: 0) - 1) append(" ")
+                    if (item.words?.getOrNull(wordIndex + 1)?.joinsPrevious == false) append(" ")
                   }
                 }
                 Text(
@@ -1580,7 +1580,7 @@ fun Lyrics(
                     ) {
                       append(word.text)
                     }
-                    if (wordIndex < (item.words?.size ?: 0) - 1) append(" ")
+                    if (item.words?.getOrNull(wordIndex + 1)?.joinsPrevious == false) append(" ")
                   }
                 }
                 Text(
@@ -1669,7 +1669,7 @@ fun Lyrics(
                         append(word.text)
                       }
                     }
-                    if (wordIndex < (item.words?.size ?: 0) - 1) append(" ")
+                    if (item.words?.getOrNull(wordIndex + 1)?.joinsPrevious == false) append(" ")
                   }
                 }
                 Text(
@@ -1763,7 +1763,7 @@ fun Lyrics(
                         append(word.text)
                       }
                     }
-                    if (wordIndex < (item.words?.size ?: 0) - 1) append(" ")
+                    if (item.words?.getOrNull(wordIndex + 1)?.joinsPrevious == false) append(" ")
                   }
                 }
                 Text(
@@ -1835,7 +1835,7 @@ fun Lyrics(
                     ) {
                       append(word.text)
                     }
-                    if (wordIndex < (item.words?.size ?: 0) - 1) append(" ")
+                    if (item.words?.getOrNull(wordIndex + 1)?.joinsPrevious == false) append(" ")
                   }
                 }
                 Text(
@@ -1908,7 +1908,8 @@ fun Lyrics(
                       }
                     )
                 ) {
-                  wordData.forEachIndexed { wordIndex, (wordText, startRelative, endRelative) ->
+                  TimedWordFlow(wordData.size, item.words) { wordIndex, spaceAfter ->
+                    val (wordText, startRelative, endRelative) = wordData[wordIndex]
                     val lineRelTime = (effectivePlaybackPosition - item.time).coerceAtLeast(0L)
                     val wordDuration = endRelative - startRelative
 
@@ -1958,7 +1959,7 @@ fun Lyrics(
                           letterSpacing = (-0.5).sp
                         )
                       }
-                      if (wordIndex < wordData.size - 1) {
+                      if (spaceAfter) {
                         Text(text = " ", fontSize = lyricsTextSize.sp, letterSpacing = (-0.5).sp)
                       }
                     }
