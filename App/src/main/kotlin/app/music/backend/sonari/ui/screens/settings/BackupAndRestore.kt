@@ -1,5 +1,8 @@
 package app.music.backend.sonari.ui.screens.settings
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -8,15 +11,20 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -35,6 +43,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import app.music.backend.sonari.LocalPlayerAwareWindowInsets
 import app.music.backend.sonari.R
@@ -49,6 +58,7 @@ import app.music.backend.sonari.ui.menu.LoadingScreen
 import app.music.backend.sonari.ui.utils.backToMain
 import app.music.backend.sonari.utils.launchSafely
 import app.music.backend.sonari.viewmodels.BackupRestoreViewModel
+import app.music.backend.sonari.viewmodels.BackupService
 import app.music.backend.sonari.viewmodels.ConvertedSongLog
 import app.music.backend.sonari.viewmodels.CsvImportState
 import java.time.LocalDateTime
@@ -56,6 +66,11 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private class OpenLocalBackup : ActivityResultContracts.OpenDocument() {
+  override fun createIntent(context: Context, input: Array<String>): Intent =
+    super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+}
 
 enum class BackupSubScreen {
   MAIN,
@@ -83,25 +98,68 @@ fun BackupAndRestore(
   var showCsvImportProgress by rememberSaveable { mutableStateOf(false) }
   var csvImportProgress by rememberSaveable { mutableIntStateOf(0) }
   val csvRecentLogs = remember { mutableStateListOf<ConvertedSongLog>() }
-  var pendingCsvUri by remember { mutableStateOf<android.net.Uri?>(null) }
+  var pendingCsvUri by remember { mutableStateOf<Uri?>(null) }
 
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
+
+  val backupState by BackupService.state.collectAsStateWithLifecycle()
+  LaunchedEffect(Unit) { BackupService.loadLastResult(context) }
+  var pendingRestore by rememberSaveable { mutableStateOf<Uri?>(null) }
+  var recover by rememberSaveable { mutableStateOf(false) }
 
   val backupLauncher =
     rememberLauncherForActivityResult(
       ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
-      if (uri != null) {
-        coroutineScope.launch { viewModel.backup(context, uri) }
-      }
+      if (uri != null) BackupService.start(context, uri, BackupService.Operation.BACKUP)
     }
   val restoreLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-      if (uri != null) {
-        coroutineScope.launch { viewModel.restore(context, uri) }
-      }
+      recover = false
+      pendingRestore = uri
     }
+  val recoveryLauncher =
+    rememberLauncherForActivityResult(OpenLocalBackup()) { uri ->
+      recover = true
+      pendingRestore = uri
+    }
+
+  pendingRestore?.let { uri ->
+    AlertDialog(
+      onDismissRequest = { pendingRestore = null },
+      title = { Text(if (recover) "Recover damaged backup?" else "Restore local backup?") },
+      text = {
+        Text(
+          if (recover) {
+            "Use recovery only if normal restore failed. Sonari uses only complete entries from " +
+              "the damaged backup. Missing audio must match exactly one local file by size and " +
+              "duration. If any song cannot be matched, recovery stops.\n\n" +
+              "Recovery replaces your current library and settings with the recovered data, " +
+              "which may be incomplete. Sonari will restart. This cannot be undone."
+          } else {
+            "The selected backup will replace your current library and settings. Changes made " +
+              "since the backup will be lost. Sonari will restart. This cannot be undone."
+          }
+        )
+      },
+      confirmButton = {
+        TextButton(
+          enabled = !backupState.running,
+          onClick = {
+            pendingRestore = null
+            val operation =
+              if (recover) BackupService.Operation.RECOVER else BackupService.Operation.RESTORE
+            BackupService.start(context, uri, operation)
+          },
+        ) { Text(if (recover) "Recover and replace" else "Restore and replace") }
+      },
+      dismissButton = {
+        TextButton(onClick = { pendingRestore = null }) { Text(stringResource(android.R.string.cancel)) }
+      },
+    )
+  }
+
   val importPlaylistFromCsv =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
       if (uri == null) return@rememberLauncherForActivityResult
@@ -175,6 +233,23 @@ fun BackupAndRestore(
 
           Spacer(modifier = Modifier.height(16.dp))
 
+          if (backupState.running) {
+            Text(backupState.progress, style = MaterialTheme.typography.bodyLarge)
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            if (backupState.canCancel) {
+              TextButton(onClick = { BackupService.cancel() }) {
+                Text(stringResource(android.R.string.cancel))
+              }
+            }
+          }
+          backupState.lastResult?.let { result ->
+            Text(
+              "Last result: $result",
+              style = MaterialTheme.typography.bodyMedium,
+              modifier = Modifier.padding(bottom = 16.dp),
+            )
+          }
+
           Material3SettingsGroup(
             items =
               listOf(
@@ -182,6 +257,7 @@ fun BackupAndRestore(
                   title = { Text("Local Backup") },
                   description = { Text("Create a manual zip backup of your data") },
                   icon = painterResource(R.drawable.backup),
+                  enabled = !backupState.running,
                   onClick = {
                     val formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
                     backupLauncher.launchSafely(
@@ -194,8 +270,9 @@ fun BackupAndRestore(
                 ),
                 Material3SettingsItem(
                   title = { Text("Local Restore") },
-                  description = { Text("Import a local zip backup directly") },
+                  description = { Text("Replace your library and settings from a local backup") },
                   icon = painterResource(R.drawable.restore),
+                  enabled = !backupState.running,
                   onClick = {
                     restoreLauncher.launchSafely(
                       arrayOf(
@@ -208,7 +285,17 @@ fun BackupAndRestore(
                   }
                 ),
                 Material3SettingsItem(
+                  title = { Text("Recover damaged backup") },
+                  description = {
+                    Text("Use complete entries from a damaged local backup only if restore fails")
+                  },
+                  icon = painterResource(R.drawable.restore),
+                  enabled = !backupState.running,
+                  onClick = { recoveryLauncher.launchSafely(arrayOf("*/*"), context) },
+                ),
+                Material3SettingsItem(
                   title = { Text("Import") },
+                  enabled = !backupState.running,
                   description = { Text("Import mp3s, m3u or csv playlists") },
                   icon = painterResource(R.drawable.restore),
                   onClick = { currentScreen = BackupSubScreen.IMPORT }
