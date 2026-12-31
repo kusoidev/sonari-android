@@ -21,7 +21,7 @@ object LyricsUtils {
   val LINE_REGEX = "((?:$STAMP ?)+)(.+)".toRegex()
 
   private val RICH_SYNC_LINE_REGEX = "\\[(\\d{1,2}):(\\d{2})\\.(\\d{2,3})\\](.+)".toRegex()
-  private val RICH_SYNC_WORD_REGEX = "<(\\d{1,2}):(\\d{2})\\.(\\d{2,3})>\\s*([^<]+)".toRegex()
+  private val RICH_SYNC_WORD_REGEX = "<(\\d{1,2}):(\\d{2})\\.(\\d{2,3})>".toRegex()
 
   private val AGENT_REGEX = "\\{agent:([^}]+)\\}".toRegex()
   private val BACKGROUND_REGEX = "^\\{bg\\}".toRegex()
@@ -1344,7 +1344,11 @@ object LyricsUtils {
 
         val wordTimings = parseRichSyncWords(content, index, lines)
 
-        val plainText = content.replace(Regex("<\\d{1,2}:\\d{2}\\.\\d{2,3}>\\s*"), "").trim()
+        val plainText = if (wordTimings == null) {
+          content.replace(RICH_SYNC_WORD_REGEX, "").trim()
+        } else {
+          wordTimings.displayText()
+        }
 
         if (plainText.isNotBlank()) {
           result.add(
@@ -1368,45 +1372,37 @@ object LyricsUtils {
     currentIndex: Int,
     allLines: List<String>
   ): List<WordTimestamp>? {
-    val wordMatches = RICH_SYNC_WORD_REGEX.findAll(content).toList()
-
-    if (wordMatches.isEmpty()) return null
-
-    val wordTimings = mutableListOf<WordTimestamp>()
-
-    wordMatches.forEachIndexed { index, match ->
-      val minutes = match.groupValues[1].toLongOrNull() ?: 0L
-      val seconds = match.groupValues[2].toLongOrNull() ?: 0L
-      val fraction = match.groupValues[3].toLongOrNull() ?: 0L
-
-      val fractionPart =
-        if (match.groupValues[3].length == 3) fraction / 1000.0 else fraction / 100.0
-      val startTimeSeconds = minutes * 60.0 + seconds + fractionPart
-
-      val wordText = match.groupValues[4].trim()
-
-      val endTimeSeconds =
-        if (index < wordMatches.size - 1) {
-          val nextMatch = wordMatches[index + 1]
-          val nextMinutes = nextMatch.groupValues[1].toLongOrNull() ?: 0L
-          val nextSeconds = nextMatch.groupValues[2].toLongOrNull() ?: 0L
-          val nextFraction = nextMatch.groupValues[3].toLongOrNull() ?: 0L
-          val nextFractionPart =
-            if (nextMatch.groupValues[3].length == 3) nextFraction / 1000.0
-            else nextFraction / 100.0
-          nextMinutes * 60.0 + nextSeconds + nextFractionPart
-        } else {
-
-          val nextLineTime = getNextLineStartTime(currentIndex, allLines)
-          nextLineTime ?: (startTimeSeconds + 0.5)
-        }
-
-      if (wordText.isNotBlank()) {
-        wordTimings.add(WordTimestamp(wordText, startTimeSeconds, endTimeSeconds))
-      }
+    val tags = RICH_SYNC_WORD_REGEX.findAll(content).toList()
+    if (tags.isEmpty()) return null
+    val starts = tags.map { tag ->
+      val (minutes, seconds, fraction) = tag.destructured
+      minutes.toDouble() * 60 + seconds.toDouble() + fraction.padEnd(3, '0').toInt() / 1000.0
     }
-
-    return if (wordTimings.isNotEmpty()) wordTimings else null
+    val words = mutableListOf<WordTimestamp>()
+    var previousGap = false
+    fun add(raw: String, start: Double, end: Double) {
+      val text = raw.trim()
+      if (text.isEmpty()) {
+        if (raw.isNotEmpty()) previousGap = true
+        return
+      }
+      val join = words.isNotEmpty() && !previousGap && !raw.first().isWhitespace()
+      words.add(WordTimestamp(text, start, end, join))
+      previousGap = raw.last().isWhitespace()
+    }
+    if (tags.first().range.first > 0) {
+      val lineStart = LyricsTiming.firstStampOf(allLines[currentIndex]) ?: 0L
+      add(content.substring(0, tags.first().range.first), lineStart / 1000.0, starts.first())
+    }
+    tags.forEachIndexed { i, tag ->
+      val end = tags.getOrNull(i + 1)?.range?.first ?: content.length
+      val endTime = starts.getOrNull(i + 1) ?: getNextLineStartTime(currentIndex, allLines)
+        ?: (starts[i] + 0.5)
+      add(content.substring(tag.range.last + 1, end), starts[i], endTime)
+    }
+    if (words.isEmpty()) return null
+    if (words.none { it.joinsPrevious }) repairLegacySpacing(words)
+    return words
   }
 
   private fun getNextLineStartTime(currentIndex: Int, allLines: List<String>): Double? {
