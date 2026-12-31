@@ -159,49 +159,6 @@ object YouLyPlus {
     }
   }
 
-  /**
-   * Converts a list of LyricsItem (with millisecond 'time') to a standard [mm:ss.xxx]LRC string.
-   * Supports word-by-word rich sync if syllables are present.
-   */
-  private fun List<app.music.backend.sonari.youlyplus.models.LyricsItem>.convertToLrc(): String? {
-    if (isEmpty()) return null
-    return joinToString("\n") { item ->
-      val lineTime = item.time ?: 0L
-
-      // Check if any syllable or the item itself is marked as background
-      val isBg = item.syllabus?.any { it.isBackground == true } == true
-      val lineTimestamp = formatTime(lineTime)
-      val bgMarker = if (isBg) "{bg}" else ""
-
-      val syllabus = item.syllabus
-      if (!syllabus.isNullOrEmpty()) {
-        val sb = StringBuilder(lineTimestamp)
-        sb.append(bgMarker)
-        syllabus.forEach { syl ->
-          val sylTime = syl.time ?: 0L
-          sb.append(formatTime(sylTime, isSyllable = true))
-          sb.append(syl.text ?: "")
-          // Add space after word if it's missing and not the last word
-          if (syl.text?.endsWith(" ") == false) {
-            sb.append(" ")
-          }
-        }
-        sb.toString().trim()
-      } else {
-        lineTimestamp + bgMarker + (item.text ?: "")
-      }
-    }
-  }
-
-  private fun formatTime(timeMs: Long, isSyllable: Boolean = false): String {
-    val minutes = (timeMs / 1000) / 60
-    val seconds = (timeMs / 1000) % 60
-    val millis = timeMs % 1000
-    val prefix = if (isSyllable) "<" else "["
-    val suffix = if (isSyllable) ">" else "]"
-    return "%s%02d:%02d.%03d%s".format(prefix, minutes, seconds, millis, suffix)
-  }
-
   private suspend fun fetchFromServer(
     baseUrl: String,
     title: String,
