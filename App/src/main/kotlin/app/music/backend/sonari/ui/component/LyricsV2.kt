@@ -70,7 +70,8 @@ fun LyricsLineV2(
           }
         )
     ) {
-      words.forEachIndexed { wordIndex, word ->
+      TimedWordFlow(words.size, words) { wordIndex, spaceAfter ->
+        val word = words[wordIndex]
         AnimatedWordV2(
           word = word,
           isLineActive = isActive,
@@ -82,7 +83,7 @@ fun LyricsLineV2(
           lineHeight = lineHeight.coerceAtMost(baseFontSize * 1.3f),
           isBackground = entry.isBackground
         )
-        if (wordIndex < words.size - 1) {
+        if (spaceAfter) {
           Text(
             text = " ",
             fontSize = baseFontSize.sp,
