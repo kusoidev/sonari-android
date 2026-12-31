@@ -249,7 +249,8 @@ fun sonariLyricsLine(
           }
         )
     ) {
-      wordData.forEachIndexed { index, (wordText, startRelative, endRelative) ->
+      TimedWordFlow(wordData.size, entry.words) { index, spaceAfter ->
+        val (wordText, startRelative, endRelative) = wordData[index]
         val lineRelTime = (effectivePlaybackPosition - entry.time).coerceAtLeast(0L)
         val wordDuration = (endRelative - startRelative).coerceAtLeast(1L)
 
@@ -318,7 +319,7 @@ fun sonariLyricsLine(
                 )
             )
         )
-        if (index != wordData.lastIndex) {
+        if (spaceAfter) {
           Text(
             text = " ",
             fontSize = textSize.sp,
