@@ -89,6 +89,11 @@ class App : Application(), SingletonImageLoader.Factory {
     return false
   }
 
+  override fun attachBaseContext(base: Context) {
+    super.attachBaseContext(base)
+    app.music.backend.sonari.viewmodels.RestoreJournal.onStart(this)
+  }
+
   override fun onCreate() {
     super.onCreate()
 
