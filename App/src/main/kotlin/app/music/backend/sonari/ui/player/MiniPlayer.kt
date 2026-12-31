@@ -601,6 +601,8 @@ private fun NewMiniPlayerThumbnail(
       mediaMetadata?.let { metadata ->
         AsyncImage(
           model = ImageRequest.Builder(LocalContext.current).data(metadata.thumbnailUrl).build(),
+          error = painterResource(R.mipmap.ic_launcher_foreground),
+          fallback = painterResource(R.mipmap.ic_launcher_foreground),
           contentDescription = null,
           contentScale = ContentScale.Crop,
           modifier = Modifier.fillMaxSize().clip(CircleShape)
@@ -948,6 +950,8 @@ private fun LegacyMiniMediaInfo(
 
       AsyncImage(
         model = ImageRequest.Builder(LocalContext.current).data(mediaMetadata.thumbnailUrl).build(),
+        error = painterResource(R.mipmap.ic_launcher_foreground),
+        fallback = painterResource(R.mipmap.ic_launcher_foreground),
         contentDescription = null,
         contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
         modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(ThumbnailCornerRadius)),
