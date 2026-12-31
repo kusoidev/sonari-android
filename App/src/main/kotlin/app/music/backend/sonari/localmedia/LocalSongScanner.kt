@@ -91,12 +91,17 @@ constructor(
   ): LocalSongScanSummary =
     withContext(Dispatchers.IO) {
       val snapshot = queryTracks(scanConfig)
+      if (!snapshot.queryCompleted) return@withContext LocalSongScanSummary(0, 0)
       var summary = LocalSongScanSummary(0, 0)
       database.withTransaction {
         val existingLocalIds = localSongIds()
         val scannedIds = snapshot.tracks.map(LocalTrackRecord::id)
         val scannedIdSet = scannedIds.toSet()
-        val removedIds = existingLocalIds.filterNot(scannedIdSet::contains)
+        // Android 8/9 restores live in app storage and never appear in MediaStore.
+        val removedIds = existingLocalIds.filterNot { id ->
+          id in scannedIdSet || (id.startsWith("file:") && !scanConfig.allowClearAll &&
+            Uri.parse(id).path?.let { java.io.File(it).isFile } == true)
+        }
 
         if (scannedIds.isEmpty()) {
           val isFolderFilteredEmpty =
@@ -107,7 +112,8 @@ constructor(
 
           // Safeguard against accidental/temporary empty scans wiping user playlists & play history
           if (scanConfig.allowClearAll || isFolderFilteredEmpty || existingLocalIds.isEmpty()) {
-            clearLocalSongs()
+            if (scanConfig.allowClearAll) clearLocalSongs()
+            else removedIds.chunked(SqlBatchSize).forEach(::deleteSongsCompletely)
           } else {
             summary = LocalSongScanSummary(scannedSongs = 0, removedSongs = 0)
             return@withTransaction
