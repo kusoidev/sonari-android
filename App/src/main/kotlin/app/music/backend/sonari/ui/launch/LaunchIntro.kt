@@ -2,7 +2,10 @@ package app.music.backend.sonari.ui.launch
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Shader
 import android.graphics.Paint
 import android.graphics.Rect as AndroidRect
 import android.os.Build
@@ -47,7 +50,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import app.music.backend.sonari.R
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -315,17 +317,26 @@ private fun placementAt(state: LaunchIntroState, size: IntSize, density: Density
 
 private fun loadIcon(context: Context): Bitmap? {
     return try {
-        val drawable = ContextCompat.getDrawable(context, R.mipmap.ic_launcher) ?: return null
-        val size = 512
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        drawable.setBounds(0, 0, size, size)
-        drawable.draw(canvas)
-        bitmap
+        val artwork = BitmapFactory.decodeResource(
+            context.resources, R.mipmap.ic_launcher_foreground,
+            BitmapFactory.Options().apply { inScaled = false },
+        ) ?: return null
+        roundedLaunchIcon(artwork)
     } catch (e: Exception) {
         Timber.tag("LaunchIntro").e(e, "Failed to load icon")
         null
     }
+}
+
+// Match the 6 dp corners on the 24 dp landing mark, independent of the OEM launcher mask.
+internal fun roundedLaunchIcon(artwork: Bitmap): Bitmap {
+    val output = Bitmap.createBitmap(artwork.width, artwork.height, Bitmap.Config.ARGB_8888)
+    val radius = min(artwork.width, artwork.height) * 0.25f
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        shader = BitmapShader(artwork, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    }
+    Canvas(output).drawRoundRect(0f, 0f, artwork.width.toFloat(), artwork.height.toFloat(), radius, radius, paint)
+    return output
 }
 
 private fun smoothstep(from: Float, to: Float, x: Float): Float {
