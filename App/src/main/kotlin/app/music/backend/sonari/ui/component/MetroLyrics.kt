@@ -253,7 +253,7 @@ fun MetroLyricsLine(
             text = word.text,
             startTime = word.startTime,
             endTime = word.endTime,
-            hasTrailingSpace = idx < wordList.size - 1
+            hasTrailingSpace = wordList.getOrNull(idx + 1)?.joinsPrevious == false
           )
         }
       } else {
