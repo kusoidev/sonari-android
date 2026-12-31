@@ -230,9 +230,9 @@ fun FloatingMiniPlayer(
     ) {
       AsyncImage(
         model = resolvedArtwork,
-        placeholder = painterResource(R.drawable.music_note),
-        error = painterResource(R.drawable.music_note),
-        fallback = painterResource(R.drawable.music_note),
+        placeholder = painterResource(R.mipmap.ic_launcher_foreground),
+        error = painterResource(R.mipmap.ic_launcher_foreground),
+        fallback = painterResource(R.mipmap.ic_launcher_foreground),
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier =
