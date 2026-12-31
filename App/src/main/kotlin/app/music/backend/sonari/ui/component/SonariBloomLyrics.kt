@@ -258,7 +258,8 @@ fun sonariBloomLine(
           }
         )
     ) {
-      words.forEachIndexed { wordIndex, word ->
+      TimedWordFlow(words.size, entry.words) { wordIndex, spaceAfter ->
+        val word = words[wordIndex]
         val letters =
           remember(word) {
             val span = (word.end - word.start).coerceAtLeast(1L)
@@ -344,7 +345,7 @@ fun sonariBloomLine(
           }
         }
 
-        if (wordIndex != words.lastIndex) {
+        if (spaceAfter) {
           Text(text = " ", fontSize = textSize.sp, lineHeight = letterHeight)
         }
       }
