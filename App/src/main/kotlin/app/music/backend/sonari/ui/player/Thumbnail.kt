@@ -32,7 +32,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.Image
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -451,7 +451,6 @@ fun Thumbnail(
                 dimensions = dimensions,
                 hidePlayerThumbnail = hidePlayerThumbnail,
                 cropAlbumArt = cropAlbumArt,
-                textBackgroundColor = textBackgroundColor,
                 layoutDirection = layoutDirection,
                 onSeek = onSeekCallback,
                 playerConnection = playerConnection,
@@ -559,7 +558,6 @@ private fun ThumbnailItem(
   dimensions: ThumbnailDimensions,
   hidePlayerThumbnail: Boolean,
   cropAlbumArt: Boolean,
-  textBackgroundColor: Color,
   layoutDirection: LayoutDirection,
   onSeek: (String, Boolean) -> Unit,
   playerConnection: app.music.backend.sonari.playback.PlayerConnection,
@@ -684,7 +682,7 @@ private fun ThumbnailItem(
           .graphicsLayer { rotationZ = -rotation }
     ) {
       if (hidePlayerThumbnail) {
-        HiddenThumbnailPlaceholder(textBackgroundColor = textBackgroundColor)
+        HiddenThumbnailPlaceholder()
       } else {
         val artworkUriToUse =
           if (item.mediaId == currentMediaId && !currentMediaThumbnail.isNullOrBlank()) {
@@ -879,16 +877,15 @@ private fun ThumbnailItem(
 }
 
 @Composable
-private fun HiddenThumbnailPlaceholder(textBackgroundColor: Color, modifier: Modifier = Modifier) {
+private fun HiddenThumbnailPlaceholder(modifier: Modifier = Modifier) {
   Box(
     modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
     contentAlignment = Alignment.Center
   ) {
-    Icon(
-      painter = painterResource(R.drawable.ic_launcher_nobg),
+    Image(
+      painter = painterResource(R.mipmap.ic_launcher_foreground),
       contentDescription = stringResource(R.string.hide_player_thumbnail),
-      tint = textBackgroundColor.copy(alpha = 0.7f),
-      modifier = Modifier.size(120.dp)
+      modifier = Modifier.size(120.dp).clip(RoundedCornerShape(25))
     )
   }
 }
@@ -911,8 +908,8 @@ private fun ThumbnailImage(
           .build(),
       contentDescription = null,
       contentScale = if (cropArtwork) ContentScale.Crop else ContentScale.Fit,
-      error = painterResource(R.drawable.ic_launcher_nobg),
-      fallback = painterResource(R.drawable.ic_launcher_nobg),
+      error = painterResource(R.mipmap.ic_launcher_foreground),
+      fallback = painterResource(R.mipmap.ic_launcher_foreground),
       onError = {
         val url = currentUrl
         if (url != null && url.contains("maxresdefault.jpg")) {
