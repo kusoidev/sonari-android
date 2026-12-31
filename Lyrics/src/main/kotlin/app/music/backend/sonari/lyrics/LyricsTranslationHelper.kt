@@ -580,17 +580,12 @@ object LyricsTranslationHelper {
               }
             }
             .onFailure { error ->
-              val errorMessage =
-                error.message ?: context.getString(app.music.backend.sonari.lyrics.R.string.ai_error_unknown)
-              setErrorStatus(scope, errorMessage)
+              if (error is kotlinx.coroutines.CancellationException) throw error
+              setErrorStatus(scope, context.translationErrorMessage(error))
             }
         } catch (e: Exception) {
-          if (e !is kotlinx.coroutines.CancellationException) {
-            val errorMessage =
-              e.message
-                ?: context.getString(app.music.backend.sonari.lyrics.R.string.ai_error_translation_failed)
-            setErrorStatus(scope, errorMessage)
-          }
+          if (e is kotlinx.coroutines.CancellationException) throw e
+          setErrorStatus(scope, context.translationErrorMessage(e))
         }
       }
   }
