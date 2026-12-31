@@ -103,27 +103,7 @@ object AppModule {
   fun provideInternalDatabase(
     @ApplicationContext context: Context,
   ): InternalDatabase =
-    Room.databaseBuilder(context, InternalDatabase::class.java, InternalDatabase.DB_NAME)
-      .addMigrations(
-        app.music.backend.sonari.db.MIGRATION_1_2,
-        app.music.backend.sonari.db.MIGRATION_21_24,
-        app.music.backend.sonari.db.MIGRATION_22_24,
-        app.music.backend.sonari.db.MIGRATION_24_25,
-        app.music.backend.sonari.db.MIGRATION_27_28,
-        app.music.backend.sonari.db.MIGRATION_28_29,
-        app.music.backend.sonari.db.MIGRATION_29_30,
-        app.music.backend.sonari.db.MIGRATION_31_32,
-        app.music.backend.sonari.db.MIGRATION_36_37,
-        app.music.backend.sonari.db.MIGRATION_37_38,
-        app.music.backend.sonari.db.MIGRATION_38_39,
-        app.music.backend.sonari.db.MIGRATION_39_40,
-        app.music.backend.sonari.db.MIGRATION_40_41,
-        app.music.backend.sonari.db.MIGRATION_41_42,
-        app.music.backend.sonari.db.MIGRATION_42_43,
-        app.music.backend.sonari.db.MIGRATION_43_44,
-        app.music.backend.sonari.db.MIGRATION_44_45,
-        app.music.backend.sonari.db.MIGRATION_45_46,
-      )
+    libraryBuilder(context, InternalDatabase.DB_NAME)
       .setJournalMode(androidx.room.RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
       .setTransactionExecutor(java.util.concurrent.Executors.newFixedThreadPool(4))
       .setQueryExecutor(java.util.concurrent.Executors.newFixedThreadPool(4))
@@ -144,6 +124,29 @@ object AppModule {
         }
       )
       .build()
+
+  internal fun libraryBuilder(context: Context, name: String) =
+    Room.databaseBuilder(context, InternalDatabase::class.java, name)
+      .addMigrations(
+        app.music.backend.sonari.db.MIGRATION_1_2,
+        app.music.backend.sonari.db.MIGRATION_21_24,
+        app.music.backend.sonari.db.MIGRATION_22_24,
+        app.music.backend.sonari.db.MIGRATION_24_25,
+        app.music.backend.sonari.db.MIGRATION_27_28,
+        app.music.backend.sonari.db.MIGRATION_28_29,
+        app.music.backend.sonari.db.MIGRATION_29_30,
+        app.music.backend.sonari.db.MIGRATION_31_32,
+        app.music.backend.sonari.db.MIGRATION_36_37,
+        app.music.backend.sonari.db.MIGRATION_37_38,
+        app.music.backend.sonari.db.MIGRATION_38_39,
+        app.music.backend.sonari.db.MIGRATION_39_40,
+        app.music.backend.sonari.db.MIGRATION_40_41,
+        app.music.backend.sonari.db.MIGRATION_41_42,
+        app.music.backend.sonari.db.MIGRATION_42_43,
+        app.music.backend.sonari.db.MIGRATION_43_44,
+        app.music.backend.sonari.db.MIGRATION_44_45,
+        app.music.backend.sonari.db.MIGRATION_45_46,
+      )
 
   @Singleton
   @Provides
