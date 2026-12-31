@@ -1408,11 +1408,10 @@ fun BottomSheetPlayer(
                       .background(MaterialTheme.colorScheme.surfaceVariant),
                   contentAlignment = Alignment.Center
                 ) {
-                  Icon(
-                    painter = painterResource(R.drawable.ic_launcher_nobg),
+                  Image(
+                    painter = painterResource(R.mipmap.ic_launcher_foreground),
                     contentDescription = null,
-                    modifier = Modifier.size(32.dp),
-                    tint = textButtonColor.copy(alpha = 0.7f)
+                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(25))
                   )
                 }
               } else {
@@ -1441,6 +1440,8 @@ fun BottomSheetPlayer(
                 ) {
                   AsyncImage(
                     model = mediaMetadata.thumbnailUrl,
+                    error = painterResource(R.mipmap.ic_launcher_foreground),
+                    fallback = painterResource(R.mipmap.ic_launcher_foreground),
                     contentDescription = null,
                     contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()
